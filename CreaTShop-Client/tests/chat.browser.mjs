@@ -43,6 +43,17 @@ async function pageFor(identity, width = 1280, language = 'vi') {
         localStorage.setItem('creatshop_language', language);
         if (identity) localStorage.setItem('CreaT_auth', JSON.stringify({token: identity, idUser: identity, firstName: 'Test', roles: [identity.startsWith('admin') ? 'ROLE_ADMIN' : 'ROLE_USER']}));
         Object.defineProperty(document, 'hidden', {get: () => Boolean(window.__hidden)});
+        window.__chatSounds = 0;
+        window.AudioContext = class {
+            state = 'suspended';
+            currentTime = 0;
+            resume() { this.state = 'running'; return Promise.resolve(); }
+            close() { return Promise.resolve(); }
+            createGain() { return {gain: {setValueAtTime() {}, exponentialRampToValueAtTime() {}}, connect() {}}; }
+            createOscillator() {
+                return {frequency: {}, connect() {}, start() { window.__chatSounds++; }, stop() {}};
+            }
+        };
         const nativeFetch = window.fetch;
         const streams = new Set();
         window.__chatStreams = () => streams.size;
@@ -223,21 +234,23 @@ try {
     await sameAccount.waitForFunction(() => document.title.startsWith('(1) '));
     pass('unread badge and tab title work outside chat; startup history does not trigger a toast');
 
+    await notified.keyboard.press('Tab');
     await pushIncoming('buyer');
     await notified.getByRole('link').filter({hasText: text('newMessage')}).waitFor();
     await notified.waitForFunction(() => document.title.startsWith('(2) '));
+    await notified.waitForFunction(() => window.__chatSounds === 1);
     await notified.getByRole('link').filter({hasText: text('newMessage')}).click();
     await notified.waitForURL('**/chat');
     await notified.waitForFunction(() => !/^\(/.test(document.title));
     await sameAccount.waitForFunction(() => !/^\(/.test(document.title));
     await sameAccount.close();
     assert.equal(await notified.evaluate(() => window.__chatConnections), connections, 'Navigation must reuse the same SSE connection');
-    const soundButton = notified.getByRole('button', {name: text('soundOn'), exact: true});
-    assert.equal(await soundButton.getAttribute('aria-pressed'), 'false');
+    const soundButton = notified.getByRole('button', {name: text('soundOff'), exact: true});
+    assert.equal(await soundButton.getAttribute('aria-pressed'), 'true');
     await soundButton.click();
-    await notified.getByRole('button', {name: text('soundOff'), exact: true}).waitFor();
-    await notified.getByRole('button', {name: text('soundOff'), exact: true}).click();
-    pass('toast opens chat, visible incoming messages clear counts, navigation shares SSE and sound is opt-in');
+    await notified.reload();
+    await notified.getByRole('button', {name: text('soundOn'), exact: true}).waitFor();
+    pass('toast opens chat, visible messages clear counts, SSE stays shared and default sound remembers mute');
 
     const latestRead = cursor('buyer', 'buyer');
     await notified.evaluate(() => { window.__hidden = true; document.dispatchEvent(new Event('visibilitychange')); });
