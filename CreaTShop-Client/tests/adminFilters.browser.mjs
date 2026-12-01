@@ -55,6 +55,14 @@ try {
    else await page.getByRole('button', {name: t('pagination.page').replace('{{page}}', '2'), exact: true}).waitFor();
    const titleKeys = {dashboard: 'admin.dashboard', products: 'adminProduct.title', categories: 'adminCategory.title', orders: 'orders.adminOrders', users: 'adminUser.title'};
    assert.equal(await page.getByTestId('admin-page-title').innerText(), t(titleKeys[screen]));
+   if (screen === 'users') {
+    const row = page.getByRole('row').nth(1);
+    await row.getByRole('cell', {name: t('profile.notProvided'), exact: true}).waitFor();
+    await row.getByRole('button', {name: new RegExp(t('directory.details'))}).click();
+    const detail = page.getByRole('dialog');
+    await detail.getByText(t('profile.notProvided'), {exact: true}).waitFor();
+    await detail.getByRole('button', {name: t('orders.closeDetail'), exact: true}).click();
+   }
    if (screen === 'dashboard') {
     const summary = page.getByRole('region', {name: t('dash.summary'), exact: true});
     const swatches = await summary.locator('li > span').evaluateAll(elements => elements.map(element => getComputedStyle(element).backgroundColor));

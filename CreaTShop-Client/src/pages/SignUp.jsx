@@ -9,7 +9,7 @@ import {apiError} from '../utils/apiError';
 const SignUp = () => {
     const navigate = useNavigate();
     const {t} = useLanguage();
-    const fields = ['firstName', 'lastName', 'username', 'password', 'email', 'phoneNumber', 'dateOfBirth'];
+    const fields = ['firstName', 'lastName', 'username', 'password', 'email'];
     return (
         <div className="flex justify-center px-4 py-8">
             <div className="w-full max-w-md border border-gray-300 p-6 sm:p-10 rounded-lg shadow-lg">
@@ -17,7 +17,7 @@ const SignUp = () => {
                 <Formik initialValues={Object.fromEntries(fields.map(field => [field, '']))}
                     validationSchema={signUpCheck(t)} onSubmit={async (values, {setErrors}) => {
                         try {
-                            await axios.post(`${import.meta.env.VITE_API_URL}/users`, {...values, dateOfBirth: values.dateOfBirth || null});
+                            await axios.post(`${import.meta.env.VITE_API_URL}/users`, values);
                             toast.success(t('auth.signupSuccess'));
                             navigate('/login');
                         } catch (error) {
@@ -34,8 +34,8 @@ const SignUp = () => {
                             <div key={field}>
                                 <label htmlFor={`signup-${field}`} className="block text-sm mb-1">{t(`auth.${field}`)}</label>
                                 <Field id={`signup-${field}`} name={field}
-                                    type={field === 'password' ? 'password' : field === 'email' ? 'email' : field === 'phoneNumber' ? 'tel' : field === 'dateOfBirth' ? 'date' : 'text'}
-                                    autoComplete={field === 'password' ? 'new-password' : field === 'username' ? 'username' : undefined}
+                                    type={field === 'password' || field === 'email' ? field : 'text'}
+                                    autoComplete={{firstName: 'given-name', lastName: 'family-name', password: 'new-password', email: 'email', username: 'username'}[field]}
                                     aria-invalid={Boolean(touched[field] && errors[field])} aria-describedby={`signup-error-${field}`}
                                     className="w-full border border-gray-400 p-2 rounded-lg" />
                                 <ErrorMessage id={`signup-error-${field}`} name={field} component="p" className="text-sm text-red-700 mt-1" />

@@ -988,10 +988,11 @@ try {
 	});
 	await signup.goto(`${base}/signup`);
 	const signupForm = signup.getByRole('main');
+	assert.equal(await signupForm.locator('[name="phoneNumber"], [name="dateOfBirth"]').count(), 0);
 	await signupForm.getByRole('button', {name: text('auth.signupButton'), exact: true}).click();
 	await signupForm.getByText(text('validation.required'), {exact: true}).first().waitFor();
 	assert.equal(signupPosts, 0);
-	for (const [field, value] of Object.entries({firstName: 'Buyer', lastName: 'Test', username: 'buyer', password: 'Review9!Pass', email: 'buyer@example.test', phoneNumber: '0900000000'})) {
+	for (const [field, value] of Object.entries({firstName: 'Buyer', lastName: 'Test', username: 'buyer', password: 'Review9!Pass', email: 'buyer@example.test'})) {
 		await signupForm.locator(`[name="${field}"]`).fill(value);
 	}
 	await signupForm.getByRole('button', {name: text('auth.signupButton'), exact: true}).click();

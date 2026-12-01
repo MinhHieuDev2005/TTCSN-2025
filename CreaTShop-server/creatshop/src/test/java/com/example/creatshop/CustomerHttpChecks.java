@@ -50,16 +50,38 @@ public class CustomerHttpChecks {
             call("PUT", "/users", Map.of(), null, 401);
             call("PUT", "/users/me/password", Map.of(), null, 401);
             var signup = Map.of("username", "httpbuyer", "password", "Review9!Pass", "firstName", "Buyer", "lastName", "Test",
-                    "email", "buyer@example.test", "phoneNumber", "0900000000");
+                    "email", "buyer@example.test");
             var invalid = new java.util.HashMap<>(signup);
             invalid.put("firstName", "");
             require(call("POST", "/users", invalid, null, 400).path("data").path("firstName").isTextual(), "Missing structured validation error");
-            call("POST", "/users", signup, null, 201);
+            invalid.put("firstName", "Buyer");
+            invalid.put("phoneNumber", "123");
+            require(call("POST", "/users", invalid, null, 400).path("data").path("phoneNumber").isTextual(), "Invalid optional signup phone must be rejected");
+            var registered = call("POST", "/users", signup, null, 201).path("data");
+            require(registered.path("phoneNumber").asText().isEmpty() && registered.path("dateOfBirth").isNull(), "Signup must allow omitted contact details");
+            var legacySignup = new java.util.HashMap<>(signup);
+            legacySignup.put("username", "legacybuyer");
+            legacySignup.put("email", "legacybuyer@example.test");
+            legacySignup.put("phoneNumber", " 0900000001 ");
+            legacySignup.put("dateOfBirth", "1999-02-03");
+            var legacy = call("POST", "/users", legacySignup, null, 201).path("data");
+            require(legacy.path("phoneNumber").asText().equals("0900000001") && !legacy.path("dateOfBirth").isNull(), "Existing signup payloads must keep contact details");
             String token = login("Review9!Pass");
             require(call("GET", "/users/me", null, token, 200).path("data").path("passwordConfigured").asBoolean(), "Password signup must record a configured password");
             call("GET", "/users", null, token, 403);
             var profile = Map.of("firstName", "Updated", "lastName", "Test", "email", "buyer@example.test", "phoneNumber", "0900000000", "password", "Ignored9!Pass");
             call("PUT", "/users", profile, token, 200);
+            var contactEdit = new java.util.HashMap<String, Object>(Map.of("firstName", "Updated", "lastName", "Test"));
+            require(call("PUT", "/users", contactEdit, token, 200).path("data").path("phoneNumber").asText().equals("0900000000"),
+                    "Omitting profile phone must preserve the saved number");
+            contactEdit.put("phoneNumber", null);
+            require(call("PUT", "/users", contactEdit, token, 200).path("data").path("phoneNumber").asText().equals("0900000000"),
+                    "A null profile phone must preserve the saved number");
+            contactEdit.put("phoneNumber", "   ");
+            require(call("PUT", "/users", contactEdit, token, 200).path("data").path("phoneNumber").asText().isEmpty(),
+                    "An explicit blank profile phone must clear the saved number");
+            contactEdit.put("phoneNumber", "123");
+            require(call("PUT", "/users", contactEdit, token, 400).path("data").path("phoneNumber").isTextual(), "Invalid optional profile phone must be rejected");
             var edit = new java.util.HashMap<String, Object>(Map.of("firstName", " Updated ", "lastName", "Test", "phoneNumber", "0900000000"));
             edit.put("username", "hijacked"); edit.put("role", "ROLE_ADMIN"); edit.put("status", "BANNED"); edit.put("passwordConfigured", false);
             var saved = call("PUT", "/users", edit, token, 200).path("data");
@@ -99,6 +121,11 @@ public class CustomerHttpChecks {
             require(call("GET", "/users/me", null, token, 200).path("data").path("passwordConfigured").asBoolean(), "Changing a legacy password must persist its configured state");
             var address = Map.of("firstName", "Buyer", "lastName", "Test", "phoneNumber", "0900000000", "country", "VN",
                     "city", "City", "district", "District", "commune", "Commune", "addressDetail", "Historical address");
+            var invalidAddress = new java.util.HashMap<>(address);
+            invalidAddress.remove("phoneNumber");
+            require(call("POST", "/addresses", invalidAddress, token, 400).path("data").path("phoneNumber").isTextual(), "Shipping still requires a phone number");
+            invalidAddress.put("phoneNumber", "123");
+            require(call("POST", "/addresses", invalidAddress, token, 400).path("data").path("phoneNumber").isTextual(), "Shipping still requires a valid phone number");
             int addressId = call("POST", "/addresses", address, token, 201).path("data").path("id").asInt();
             var variant = new TransactionTemplate(context.getBean(PlatformTransactionManager.class)).execute(transaction -> {
                 Product product = context.getBean(ProductRepository.class).save(Product.builder().name("HTTP shirt").price(BigDecimal.valueOf(100))
