@@ -64,7 +64,7 @@ try {
   const password = `Aa1!${suffix}`;
   const phone = '09' + String(parseInt(suffix.slice(0, 6), 16)).padStart(8, '0');
   await page.goto(`${base}/signup`);
-  for (const [field, value] of Object.entries({firstName: 'Docker', lastName: 'Acceptance', username, password, email: `${username}@example.invalid`, phoneNumber: phone})) {
+  for (const [field, value] of Object.entries({firstName: 'Docker', lastName: 'Acceptance', username, password, email: `${username}@example.invalid`})) {
     await page.locator(`#signup-${field}`).fill(value);
   }
   const registered = page.waitForResponse(response => apiPath(response) === '/api/v1/users' && response.request().method() === 'POST');

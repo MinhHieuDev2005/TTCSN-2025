@@ -13,6 +13,7 @@ import java.lang.annotation.*;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface ValidPhoneNumber {
     String message() default "Phone number is invalid";
+    boolean required() default true;
     Class<?>[] groups() default {};
     Class<? extends Payload>[] payload() default {};
 }

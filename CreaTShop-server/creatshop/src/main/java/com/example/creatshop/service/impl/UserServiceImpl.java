@@ -66,6 +66,7 @@ public class UserServiceImpl implements UserService {
     public GlobalResponse<Meta, UserResponse> createUser(UserRequest request) {
 
         User user = userMapper.toUser(request);
+        user.setPhoneNumber(request.getPhoneNumber() == null ? "" : request.getPhoneNumber().strip());
 
         if (!roleRepository.existsByType(RoleType.ROLE_USER)) {
             Role role = Role.builder()
@@ -119,6 +120,7 @@ public class UserServiceImpl implements UserService {
         }
         request.setFirstName(request.getFirstName().trim());
         request.setLastName(request.getLastName().trim());
+        if (request.getPhoneNumber() != null) request.setPhoneNumber(request.getPhoneNumber().strip());
         userMapper.updateUser(request, user);
 
         userRepository.save(user);
