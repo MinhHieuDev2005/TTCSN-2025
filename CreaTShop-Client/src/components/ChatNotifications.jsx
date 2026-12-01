@@ -18,8 +18,13 @@ function ChatSession({user, children}) {
     const [status, setStatus] = useState('reconnecting');
     const [unread, setUnread] = useState({messageCount: 0, threadCount: 0});
     const [version, setVersion] = useState(0);
-    const [sound, setSound] = useState(false);
-    const soundRef = useRef(false);
+    const soundKey = user?.idUser ? `creatshop:chat-sound:${user.idUser}` : null;
+    const [sound, setSound] = useState(() => {
+        try { return !soundKey || localStorage.getItem(soundKey) !== 'off'; }
+        catch { return true; }
+    });
+    const [panel, setPanel] = useState('closed');
+    const soundRef = useRef(sound);
     const audio = useRef(null);
     const view = useRef(null);
     const refreshRef = useRef(() => {});
@@ -79,7 +84,7 @@ function ChatSession({user, children}) {
                                 oscillator.connect(gain); gain.connect(audio.current.destination);
                                 oscillator.start(); oscillator.stop(audio.current.currentTime + 0.2);
                             }
-                        } catch { soundRef.current = false; setSound(false); }
+                        } catch { /* Keep the visual notification available if playback fails. */ }
                     }
                     previous = data;
                     setUnread(data);
@@ -103,17 +108,38 @@ function ChatSession({user, children}) {
         };
     }, [user?.token, admin]);
 
-    useEffect(() => () => { audio.current?.close(); }, []);
-    const toggleSound = async () => {
-        if (soundRef.current) { soundRef.current = false; setSound(false); return; }
+    const unlockSound = useCallback(() => {
+        if (!soundRef.current || audio.current?.state === 'running') return;
         try {
             const Audio = window.AudioContext || window.webkitAudioContext;
             if (!Audio) return;
             audio.current ||= new Audio();
-            await audio.current.resume();
-            soundRef.current = true;
-            setSound(true);
-        } catch { soundRef.current = false; setSound(false); }
+            audio.current.resume().catch(() => {});
+        } catch { /* The next browser interaction can retry activation. */ }
+    }, []);
+    useEffect(() => {
+        if (!user?.token || !sound) return;
+        document.addEventListener('pointerup', unlockSound, true);
+        document.addEventListener('keydown', unlockSound, true);
+        return () => {
+            document.removeEventListener('pointerup', unlockSound, true);
+            document.removeEventListener('keydown', unlockSound, true);
+        };
+    }, [sound, unlockSound, user?.token]);
+    useEffect(() => () => {
+        const context = audio.current;
+        audio.current = null;
+        context?.close().catch(() => {});
+    }, []);
+    const toggleSound = () => {
+        const enabled = !soundRef.current;
+        soundRef.current = enabled;
+        setSound(enabled);
+        if (soundKey) {
+            try { localStorage.setItem(soundKey, enabled ? 'on' : 'off'); }
+            catch { /* The setting still applies to this session. */ }
+        }
+        if (enabled) unlockSound();
     };
     const setReading = useCallback((customerId, atBottom = false) => { view.current = customerId ? {customerId, atBottom} : null; }, []);
     const refresh = useCallback(() => refreshRef.current(), []);
@@ -124,7 +150,7 @@ function ChatSession({user, children}) {
         if (!signal?.aborted) refreshRef.current();
     }, [admin, user?.token]);
 
-    return <ChatContext.Provider value={{status, unread, count, version, refresh, markRead, setReading, sound, toggleSound}}>{children}</ChatContext.Provider>;
+    return <ChatContext.Provider value={{status, unread, count, version, refresh, markRead, setReading, sound, toggleSound, panel, setPanel}}>{children}</ChatContext.Provider>;
 }
 
 export function ChatProvider({children}) {
