@@ -7,14 +7,12 @@ import Card from '../Card';
 import {useLanguage} from '../../i18n/LanguageContext';
 import Pagination from '../Pagination';
 import {TbAdjustmentsHorizontal, TbChevronDown} from 'react-icons/tb';
-import {categorySections, priceRangeError} from '../../utils/shopFilters.mjs';
+import {categorySections, priceRangeError, readShopFilters, shopPageSizes} from '../../utils/shopFilters.mjs';
 
 const categoryOrder = ['MEN', 'WOMEN', 'BOY', 'GIRL'];
 
 const Shop = () => {
 	const [product, setProduct] = useState([]); // Danh sách sản phẩm ban đầu
-	const [selectedCategoryIds, setSelectedCategoryIds] = useState([]);
-	const [sortOrder, setSortOrder] = useState('');
 	const [loading, setLoading] = useState(true);
 	const [loadError, setLoadError] = useState(false);
 	const [categoryError, setCategoryError] = useState(false);
@@ -26,28 +24,29 @@ const Shop = () => {
 	const [searchParams, setSearchParams] = useSearchParams();
 	const categoryName = item => item.name.trim().toLowerCase() === 'women' ? t('shop.generalWomen') : item.name;
 	const query = (searchParams.get('q') || '').trim();
-	const [currentPage, setCurrentPage] = useState(1);
-	const [pageSize, setPageSize] = useState(12);
+	const {currentPage, pageSize, sortOrder, categoryIds: selectedCategoryIds, minPrice, maxPrice} = readShopFilters(searchParams);
 	const [totalItems, setTotalItems] = useState(0);
 	const [searchMode, setSearchMode] = useState('catalog');
 	const [fallbackReason, setFallbackReason] = useState(null);
 	const [appliedFilters, setAppliedFilters] = useState({});
-	const [priceFilters, setPriceFilters] = useState({minPrice: '', maxPrice: ''});
-	const [draftPrices, setDraftPrices] = useState({minPrice: '', maxPrice: ''});
+	const priceFilters = {minPrice, maxPrice};
+	const [draftPrices, setDraftPrices] = useState(priceFilters);
 	const [priceError, setPriceError] = useState('');
 	const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
 	const categoryKey = selectedCategoryIds.join(',');
 
 	useEffect(() => {
-		setCurrentPage(1);
-	}, [query, setCurrentPage]);
+		setDraftPrices({minPrice, maxPrice});
+		setPriceError('');
+	}, [minPrice, maxPrice]);
 
 	const getAllProduct = useCallback(async (signal, background = false) => {
 		if (!background) { setLoading(true); setLoadError(false); }
 		try {
 			const params = new URLSearchParams({q: query, page: String(currentPage), size: String(pageSize), sort: sortOrder || 'relevance'});
 			if (categoryKey) params.set('categoryIds', categoryKey);
-			for (const [key, value] of Object.entries(priceFilters)) if (value !== '') params.set(key, value);
+			if (minPrice !== '') params.set('minPrice', minPrice);
+			if (maxPrice !== '') params.set('maxPrice', maxPrice);
 			const res = await axios.get(`${import.meta.env.VITE_API_URL}/products/search`, {signal, params});
 			if (signal?.aborted) return;
 			setLoadError(false);
@@ -63,7 +62,7 @@ const Shop = () => {
 		} finally {
 			if (!background && !signal?.aborted) setLoading(false);
 		}
-	}, [query, currentPage, pageSize, sortOrder, categoryKey, priceFilters]);
+	}, [query, currentPage, pageSize, sortOrder, categoryKey, minPrice, maxPrice]);
 	const getAllCategory = useCallback(async (signal, background = false) => {
 		if (!background) setCategoryError(false);
 		try {
@@ -90,37 +89,36 @@ const Shop = () => {
 
 	const syncDelayed = useBackgroundRefresh(signal => Promise.all([getAllProduct(signal, true), getAllCategory(signal, true)]), !loading);
 
-	const toggleCategory = id => {
-		setSelectedCategoryIds(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
-		setCurrentPage(1);
-	};
+	const updateFilters = changes => setSearchParams(current => {
+		const next = new URLSearchParams(current);
+		for (const [key, value] of Object.entries({page: '', ...changes})) {
+			if (value === '') next.delete(key);
+			else next.set(key, String(value));
+		}
+		return next;
+	});
+	const toggleCategory = id => updateFilters({categoryIds: (selectedCategoryIds.includes(id)
+		? selectedCategoryIds.filter(value => value !== id) : [...selectedCategoryIds, id]).join(',')});
 	const applyPrices = event => {
 		event.preventDefault();
 		const error = priceRangeError(draftPrices);
 		setPriceError(error);
 		if (error) return;
-		setPriceFilters({minPrice: draftPrices.minPrice.trim(), maxPrice: draftPrices.maxPrice.trim()});
-		setCurrentPage(1);
+		updateFilters({minPrice: draftPrices.minPrice.trim(), maxPrice: draftPrices.maxPrice.trim()});
 	};
 	const removePrice = field => {
-		setPriceFilters(current => ({...current, [field]: ''}));
 		setDraftPrices(current => ({...current, [field]: ''}));
 		setPriceError('');
-		setCurrentPage(1);
+		updateFilters({[field]: ''});
 	};
 	const resetFilters = (clearQuery = false) => {
-		setSelectedCategoryIds([]); setSortOrder('');
-		setPriceFilters({minPrice: '', maxPrice: ''}); setDraftPrices({minPrice: '', maxPrice: ''}); setPriceError(''); setCurrentPage(1);
-		if (clearQuery) setSearchParams(current => { const next = new URLSearchParams(current); next.delete('q'); return next; });
+		setDraftPrices({minPrice: '', maxPrice: ''}); setPriceError('');
+		updateFilters({categoryIds: '', sort: '', minPrice: '', maxPrice: '', ...(clearQuery && {q: ''})});
 	};
 	const selectedCategories = categories.flatMap(group => group.categories.map(item => ({...item, audience: group.type}))).filter(item => selectedCategoryIds.includes(item.id));
 	const hasFilters = selectedCategoryIds.length > 0 || Object.values(priceFilters).some(value => value !== '');
 
-	// Hàm sắp xếp
-	const sortProducts = (order) => {
-		setSortOrder(order);
-		setCurrentPage(1);
-	};
+	const shopSearch = searchParams.toString();
 
 	return (
 		<div className="flex flex-col gap-4 px-4 pb-8 lg:flex-row">
@@ -171,10 +169,10 @@ const Shop = () => {
 						<p role="status" className="mt-1 min-h-5 text-sm text-gray-500">{!loading && !loadError ? t('search.count', {count: totalItems}) : null}</p>
 						{query && !loading && !loadError && <p className="mt-1 text-sm text-gray-500">{t(searchMode === 'hybrid' ? 'discovery.semantic' : 'discovery.keyword')}{fallbackReason && ` - ${t('discovery.fallback')}`}</p>}
 					</div>
-					{query && <button type="button" onClick={() => setSearchParams(current => { const next = new URLSearchParams(current); next.delete('q'); return next; })} className="text-sm underline underline-offset-4">{t('search.clear')}</button>}
+					{query && <button type="button" onClick={() => updateFilters({q: ''})} className="text-sm underline underline-offset-4">{t('search.clear')}</button>}
 					<label className="flex w-full items-center gap-2 text-sm sm:ml-auto sm:w-auto">
 						<span className="shrink-0">{t('shop.sort')}</span>
-						<select value={sortOrder} onChange={event => sortProducts(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-2 focus:border-red-600 focus:outline-red-600 sm:flex-none">
+						<select value={sortOrder} onChange={event => updateFilters({sort: event.target.value})} className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-2 focus:border-red-600 focus:outline-red-600 sm:flex-none">
 							<option value="">{t(query ? 'shop.relevanceOrder' : 'shop.stockFirstOrder')}</option>
 							<option value="asc">{t('shop.priceLowHigh')}</option>
 							<option value="desc">{t('shop.priceHighLow')}</option>
@@ -202,7 +200,7 @@ const Shop = () => {
 						<div role="alert"><p>{t('common.dataUnavailable')}</p><button onClick={() => setProductReload(value => value + 1)} className="underline">{t('common.retry')}</button></div>
 					) : product.length > 0 ? (
 						product.map((item) => (
-							<Card key={item.id} product={item} />
+							<Card key={item.id} product={item} shopSearch={shopSearch} />
 						))
 					) : (
 						<p className="col-span-full rounded-lg bg-gray-50 p-5">{t(query ? 'search.noResults' : 'shop.noProducts')}</p>
@@ -210,10 +208,10 @@ const Shop = () => {
 				</div>
 				{!loading && !loadError && <Pagination
 					currentPage={currentPage}
-					onPageChange={setCurrentPage}
-					onPageSizeChange={value => { setPageSize(value); setCurrentPage(1); }}
+					onPageChange={value => updateFilters({page: value === 1 ? '' : value})}
+					onPageSizeChange={value => updateFilters({size: value === 12 ? '' : value})}
 					pageSize={pageSize}
-					pageSizeOptions={[8, 12, 24, 40]}
+					pageSizeOptions={shopPageSizes}
 					totalItems={totalItems}
 					totalPages={totalPages}
 				/>}
