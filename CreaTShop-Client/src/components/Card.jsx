@@ -14,7 +14,7 @@ const Card = (props) => {
   const imageFailed = url => setFailedImages(current => current.includes(url) ? current : [...current, url]);
 
   return (
-    <NavLink to={`/product/${props.product.id}`} aria-label={props.product.name} title={props.product.name} className='group card flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white transition-shadow hover:shadow-md focus-within:ring-2 focus-within:ring-red-600'>
+    <NavLink to={`/product/${props.product.id}`} state={{shopSearch: props.shopSearch}} aria-label={props.product.name} title={props.product.name} className='group card flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white transition-shadow hover:shadow-md focus-within:ring-2 focus-within:ring-red-600'>
       <div className='relative aspect-square w-full overflow-hidden bg-gray-50'>
         {primaryImage ? <img
           src={primaryImage}
@@ -44,5 +44,5 @@ const Card = (props) => {
   );
 };
 
-Card.propTypes = {product: PropTypes.object.isRequired};
+Card.propTypes = {product: PropTypes.object.isRequired, shopSearch: PropTypes.string};
 export default Card;
