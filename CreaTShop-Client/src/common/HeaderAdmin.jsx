@@ -14,8 +14,9 @@ const pageTitles = {
 const HeaderAdmin = () => {
     const {user, clearUser} = useAuth();
     const {t} = useLanguage();
-    const {count} = useChatNotifications();
+    const {count, panel, setPanel} = useChatNotifications();
     const location = useLocation();
+    const fullChat = /^\/admin\/chat\/?$/i.test(location.pathname);
     const [menuOpen, setMenuOpen] = useState(false);
     const account = useRef(null);
     const trigger = useRef(null);
@@ -58,11 +59,12 @@ const HeaderAdmin = () => {
                     </Link>
                     <div className="ml-auto flex items-center gap-2 sm:ml-0 sm:gap-3">
                         <LanguageSwitcher />
-                        <Link to="/admin/chat" aria-label={messagesLabel} title={messagesLabel} aria-current={location.pathname === '/admin/chat' ? 'page' : undefined}
-                            className={`relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-stone-600 transition-colors hover:bg-stone-100 hover:text-gray-900 ${location.pathname === '/admin/chat' ? 'bg-stone-100 text-gray-900' : ''} ${focusClass}`}>
+                        <button type="button" aria-label={messagesLabel} title={messagesLabel} aria-controls={fullChat ? undefined : 'floating-chat'} aria-expanded={!fullChat && panel === 'open'} disabled={fullChat}
+                            onClick={() => setPanel(panel === 'open' ? 'minimized' : 'open')}
+                            className={`relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-stone-600 transition-colors hover:bg-stone-100 hover:text-gray-900 disabled:bg-stone-100 ${focusClass}`}>
                             <FiMessageSquare aria-hidden="true" className="text-xl" />
                             {count > 0 && <span aria-hidden="true" data-testid="admin-header-unread" className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-blue-700 px-1 text-center text-[10px] font-semibold leading-4 text-white ring-2 ring-[#fdfcfb]">{count > 99 ? '99+' : count}</span>}
-                        </Link>
+                        </button>
                         <span aria-hidden="true" className="mx-0.5 h-7 w-px bg-stone-200" />
                         <div ref={account} className="relative min-w-0"
                             onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false); }}

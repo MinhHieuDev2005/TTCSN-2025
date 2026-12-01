@@ -1,9 +1,11 @@
 package com.example.creatshop;
 
+import com.example.creatshop.chat.ChatMessage;
 import com.example.creatshop.chat.ChatRepository;
 import com.example.creatshop.constant.AccountStatus;
 import com.example.creatshop.constant.RoleType;
 import com.example.creatshop.domain.entity.Role;
+import com.example.creatshop.domain.entity.User;
 import com.example.creatshop.repository.RoleRepository;
 import com.example.creatshop.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -134,7 +136,7 @@ public class ChatHttpChecks {
             transaction.executeWithoutResult(status -> {
                 var template = context.getBean(ChatRepository.class).findById(firstId).orElseThrow();
                 for (int index = 0; index < 55; index++) {
-                    var message = new com.example.creatshop.chat.ChatMessage();
+                    var message = new ChatMessage();
                     message.setCustomer(template.getCustomer()); message.setSender(template.getSender());
                     message.setFromShop(false); message.setText("History " + index);
                     message.setClientMessageId(UUID.randomUUID().toString()); message.setSentAt(java.time.Instant.now());
@@ -147,12 +149,47 @@ public class ChatHttpChecks {
             require(latest.size() == 50 && latest.get(0).path("id").asLong() < latest.get(49).path("id").asLong(), "History must be bounded and chronological");
             var older = call("GET", "/chat/messages?beforeId=" + latest.get(0).path("id").asLong(), null, buyer, 200);
             require(older.size() == 7 && older.get(0).path("id").asLong() == firstId, "Older messages were lost");
+            var messages = context.getBean(ChatRepository.class);
+            transaction.executeWithoutResult(status -> {
+                var role = roles.findByType(RoleType.ROLE_USER).orElseThrow();
+                for (int index = 0; index < 31; index++) {
+                    String username = index == 0 ? "inbox%_fixture.0" : "inboxXfixture." + index;
+                    var customer = users.save(User.builder().username(username).firstName("Additional")
+                            .lastName("Customer " + index).password("fixture-only").email("inbox" + index + "@example.test")
+                            .phoneNumber("0900000000").status(AccountStatus.ACTIVE).role(role).build());
+                    var message = new ChatMessage();
+                    message.setCustomer(customer); message.setSender(customer);
+                    message.setFromShop(false); message.setText("More recent thread");
+                    message.setClientMessageId(UUID.randomUUID().toString()); message.setSentAt(java.time.Instant.now());
+                    messages.save(message);
+                }
+            });
+            call("GET", "/chat/threads?q=buyer", null, null, 401);
+            call("GET", "/chat/threads?q=buyer", null, buyer, 403);
+            call("GET", "/chat/threads?q=" + "a".repeat(121), null, admin, 400);
+            var firstInboxPage = call("GET", "/chat/threads", null, admin, 200);
+            require(firstInboxPage.path("hasMore").asBoolean() && firstInboxPage.path("items").size() == 30
+                    && firstInboxPage.path("items").findValuesAsText("customerId").stream().noneMatch(buyerId::equals),
+                    "Unfiltered inbox must show recent threads first");
+            require(firstInboxPage.equals(call("GET", "/chat/threads?q=%20%20", null, admin, 200)), "Blank search changed the inbox");
+            var found = call("GET", "/chat/threads?q=%20CHATBUYER%20TEST%20", null, admin, 200);
+            require(found.path("items").size() == 1 && found.path("items").get(0).path("customerId").asText().equals(buyerId)
+                    && found.path("items").get(0).path("unreadCount").asLong() == 55 && !found.path("hasMore").asBoolean(),
+                    "Full-name search must span inbox pages and preserve unread counts");
+            var literal = call("GET", "/chat/threads?q=INBOX%25%5FFIXTURE", null, admin, 200);
+            require(literal.path("items").size() == 1 && literal.path("items").get(0).path("customerName").asText().equals("Additional Customer 0"),
+                    "Username search must treat percent and underscore literally");
+            var secondSearchPage = call("GET", "/chat/threads?q=additional&page=1", null, admin, 200);
+            require(secondSearchPage.path("items").size() == 1 && !secondSearchPage.path("hasMore").asBoolean(),
+                    "Pagination must use the filtered list");
+            var noMatches = call("GET", "/chat/threads?q=no-such-customer", null, admin, 200);
+            require(noMatches.path("items").isEmpty() && !noMatches.path("hasMore").asBoolean(), "Unmatched search must return an empty inbox");
             transaction.executeWithoutResult(status -> {
                 var account = users.findByUsername("chatbuyer").orElseThrow();
                 account.setStatus(AccountStatus.BANNED); users.save(account);
             });
             call("GET", "/chat/messages", null, buyer, 401);
-            System.out.println("PASS: " + passed + " chat HTTP checks; real SSE, ownership, replies, retry, throttling, history and persistent per-account unread cursors on isolated H2.");
+            System.out.println("PASS: " + passed + " chat HTTP checks; SSE, ownership, replies, retry, throttling, history, inbox search and persistent per-account unread cursors on isolated H2.");
         }
     }
 

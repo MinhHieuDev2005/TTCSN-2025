@@ -25,6 +25,7 @@ import StoreInfo from './pages/StoreInfo';
 import News from './pages/News';
 import Chat from './pages/Chat';
 import {ChatProvider} from './components/ChatNotifications';
+import FloatingChat from './components/FloatingChat';
 
 function App() {
 	const routers = useRoutes([
@@ -117,6 +118,7 @@ function App() {
 				limit={10}
 			/>
 			{routers}
+			<FloatingChat />
 		</ChatProvider>
 	);
 }

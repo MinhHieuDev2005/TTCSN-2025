@@ -11,7 +11,7 @@
   <a href="https://github.com/MinhHieuDev2005/TTCSN-2025/releases/latest"><img src="https://img.shields.io/github/v/release/MinhHieuDev2005/TTCSN-2025" alt="Bản phát hành"></a>
 </p>
 
-[🌐 Website public](https://creatshop.smartdeskapp.me/) · [📦 Bản phát hành v1.1.0](https://github.com/MinhHieuDev2005/TTCSN-2025/releases/tag/v1.1.0) · [🚀 Chạy demo](#cài-đặt-và-chạy-demo) · [🧪 Kiểm thử](#kiểm-thử)
+[🌐 Website public](https://creatshop.smartdeskapp.me/) · [📦 Bản phát hành v1.2.0](https://github.com/MinhHieuDev2005/TTCSN-2025/releases/tag/v1.2.0) · [🚀 Chạy demo](#cài-đặt-và-chạy-demo) · [🧪 Kiểm thử](#kiểm-thử)
 
 ## 📸 Giao diện
 
@@ -66,7 +66,7 @@ Bản demo dùng Docker Compose, MySQL 8, Redis và bộ dữ liệu tổng hợ
 2. Clone repo và chuyển vào thư mục dự án.
 
 ```powershell
-git clone -b v1.1.0 https://github.com/MinhHieuDev2005/TTCSN-2025.git
+git clone -b v1.2.0 https://github.com/MinhHieuDev2005/TTCSN-2025.git
 cd TTCSN-2025
 ```
 

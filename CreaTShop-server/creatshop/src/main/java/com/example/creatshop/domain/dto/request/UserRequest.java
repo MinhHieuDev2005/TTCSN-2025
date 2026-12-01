@@ -36,7 +36,7 @@ public class UserRequest {
     @Email(message = ErrorMessage.Validate.ERR_EMAIL_FORMAT)
     String email;
 
-    @ValidPhoneNumber
+    @ValidPhoneNumber(required = false)
     String phoneNumber;
 
     Date dateOfBirth;

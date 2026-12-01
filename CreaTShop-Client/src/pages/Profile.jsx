@@ -93,7 +93,7 @@ const Profile = () => {
                                     {({isSubmitting, status, dirty}) => <Form className="space-y-5">
                                         <div className="grid gap-5 sm:grid-cols-2">
                                             {personalFields.map(field => <div key={field}>
-                                                <label htmlFor={`profile-${field}`} className="mb-1.5 block text-sm font-medium">{t(`auth.${field}`)}</label>
+                                                <label htmlFor={`profile-${field}`} className="mb-1.5 block text-sm font-medium">{t(field === 'phoneNumber' ? 'profile.optionalPhone' : `auth.${field}`)}</label>
                                                 <Field id={`profile-${field}`} name={field} type={field === 'phoneNumber' ? 'tel' : 'text'} autoComplete={field === 'phoneNumber' ? 'tel' : field === 'firstName' ? 'given-name' : 'family-name'} maxLength={field === 'phoneNumber' ? 15 : 255} className={inputClass} aria-describedby={`profile-${field}-error`} />
                                                 <ErrorMessage id={`profile-${field}-error`} name={field} component="p" className="mt-1 text-sm text-red-700" />
                                             </div>)}
