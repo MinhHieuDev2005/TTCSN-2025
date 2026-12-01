@@ -1,6 +1,7 @@
 package com.example.creatshop.chat;
 
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import java.util.List;
@@ -11,8 +12,10 @@ public interface ChatRepository extends JpaRepository<ChatMessage, Long> {
     List<ChatMessage> findByCustomerIdAndIdGreaterThanOrderByIdAsc(String customerId, long afterId, Pageable page);
     Optional<ChatMessage> findByCustomerIdAndSenderIdAndClientMessageId(String customerId, String senderId, String clientMessageId);
     Optional<ChatMessage> findFirstByCustomerIdAndSenderIdOrderByIdDesc(String customerId, String senderId);
-    @Query("select m from ChatMessage m where m.id in (select max(latest.id) from ChatMessage latest group by latest.customer.id) order by m.id desc")
-    List<ChatMessage> inbox(Pageable page);
+    @Query("select m from ChatMessage m where m.id in (select max(latest.id) from ChatMessage latest group by latest.customer.id) "
+            + "and (:query = '' or locate(lower(:query), lower(concat(m.customer.firstName, ' ', m.customer.lastName))) > 0 "
+            + "or locate(lower(:query), lower(m.customer.username)) > 0) order by m.id desc")
+    Slice<ChatMessage> inbox(String query, Pageable page);
 
     interface UnreadThread {
         String getCustomerId();

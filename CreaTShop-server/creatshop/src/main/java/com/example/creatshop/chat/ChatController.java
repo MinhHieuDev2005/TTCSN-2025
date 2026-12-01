@@ -21,7 +21,10 @@ public class ChatController {
 
     @GetMapping("/threads")
     @PreAuthorize("hasRole('ADMIN')")
-    public ChatService.Inbox inbox(@AuthenticationPrincipal User actor, @RequestParam(defaultValue = "0") int page) { return chat.inbox(actor, page); }
+    public ChatService.Inbox inbox(@AuthenticationPrincipal User actor, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "") String q) {
+        return chat.inbox(actor, page, q);
+    }
 
     @GetMapping("/unread")
     public ChatService.Unread unread(@AuthenticationPrincipal User actor) { return chat.unread(actor); }

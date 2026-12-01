@@ -65,12 +65,12 @@ public class ChatService {
         return result.stream().map(this::view).toList();
     }
 
-    public Inbox inbox(User actor, int page) {
-        if (page < 0 || page > 10000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        var result = messages.inbox(PageRequest.of(page, 30));
+    public Inbox inbox(User actor, int page, String query) {
+        if (page < 0 || page > 10000 || query.length() > 120) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var result = messages.inbox(query.strip(), PageRequest.of(page, 30));
         var unread = messages.unread(actor.getId(), false, true).stream().collect(java.util.stream.Collectors.toMap(
                 ChatRepository.UnreadThread::getCustomerId, ChatRepository.UnreadThread::getUnreadCount));
-        return new Inbox(result.stream().map(message -> view(message, unread.getOrDefault(message.getCustomer().getId(), 0L))).toList(), result.size() == 30);
+        return new Inbox(result.stream().map(message -> view(message, unread.getOrDefault(message.getCustomer().getId(), 0L))).toList(), result.hasNext());
     }
 
     public Unread unread(User actor) {

@@ -4,7 +4,7 @@ import Recommendations from '../Recommendations';
 import axios from 'axios';
 import {useEffect, useRef, useState} from 'react';
 import toast from 'react-hot-toast';
-import {Link, useNavigate, useParams} from 'react-router-dom';
+import {Link, useLocation, useNavigate, useParams} from 'react-router-dom';
 import {GoArrowLeft} from 'react-icons/go';
 import {TbShoppingCartPlus} from 'react-icons/tb';
 import {MdOutlineImageNotSupported} from 'react-icons/md';
@@ -15,6 +15,7 @@ const ProductDetail = () => {
 	const {id} = useParams();
 	const {user} = useAuth();
 	const navigate = useNavigate();
+	const {state} = useLocation();
 	const {t, formatCurrency} = useLanguage();
 	const addingRef = useRef(false);
 	const [adding, setAdding] = useState(false);
@@ -97,7 +98,7 @@ const ProductDetail = () => {
 	return (
 		<div className='mx-auto max-w-6xl px-4 pb-10'>
 			<SyncNotice stale={syncDelayed} />
-			<Link to='/shop' className='mb-6 inline-flex min-h-11 items-center gap-2 text-sm text-gray-600 hover:text-red-700 focus-visible:outline-red-600'>
+			<Link to={{pathname: '/shop', search: state?.shopSearch || ''}} className='mb-6 inline-flex min-h-11 items-center gap-2 text-sm text-gray-600 hover:text-red-700 focus-visible:outline-red-600'>
 				<GoArrowLeft aria-hidden='true' />{t('product.returnShop')}
 			</Link>
 			{loading ? <p role='status'>{t('common.loading')}</p> : loadError ? <div role='alert' className='rounded-xl border p-6'>
