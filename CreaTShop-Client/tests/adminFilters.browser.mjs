@@ -27,31 +27,44 @@ try {
  orders[8].payment = null;
  orders[7].status = 'Shipped';
  orders[6].status = 'Delivered'; orders[6].payment.status = 'COMPLETED';
+ let failDashboard = false;
+ let emptyDashboard = false;
+ let holdDashboard;
  await page.route('**/api/v1/**', async route => {
   assert.equal(route.request().method(), 'GET', 'Filter interactions must not write data');
   const url = new URL(route.request().url());
   requests.push(url);
   let data = url.pathname.endsWith('/products') ? products : url.pathname.endsWith('/categories') ? [{categories}] : url.pathname.endsWith('/users') ? users : url.pathname.endsWith('/orders/admin') ? orders : [];
   if (url.pathname.endsWith('/admin/dashboard')) {
+   if (failDashboard) return route.fulfill({status: 503, json: {}});
+   const pending = holdDashboard;
+   holdDashboard = null;
+   if (pending) await pending;
    const fromDate = url.searchParams.get('fromDate');
    const toDate = url.searchParams.get('toDate');
+   const createdPerDay = emptyDashboard ? 0 : 2;
+   const paidPerDay = emptyDashboard ? 0 : 100000;
    const days = [];
    for (const date = new Date(`${fromDate}T00:00:00Z`); date <= new Date(`${toDate}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + 1)) {
-    days.push({date: date.toISOString().slice(0, 10), ordersCreated: 1, paidOrderValue: 100000});
+    days.push({date: date.toISOString().slice(0, 10), ordersCreated: createdPerDay, paidOrderValue: paidPerDay});
    }
-   data = {fromDate, toDate, days, ordersCreated: days.length, paidOrders: days.length, paidOrderValue: days.length * 100000, averagePaidOrderValue: 100000,
+   data = {fromDate, toDate, days, ordersCreated: days.length * createdPerDay, paidOrders: emptyDashboard ? 0 : days.length,
+    paidOrderValue: days.length * paidPerDay, averagePaidOrderValue: paidPerDay,
     backlog: {readyToShip: 2, shipped: 0, codUncollected: 1, refundRequired: 0},
-    catalog: {customers: 13, activeCustomers: 13, products: 13, categories: 13, lowStockVariants: 13, outOfStockVariants: 0, totalStockUnits: 26, productsWithoutVariants: 2}};
+    catalog: {customers: 22, activeCustomers: 15, products: 13, categories: 9, lowStockVariants: 13, outOfStockVariants: 0, totalStockUnits: 26, productsWithoutVariants: 2}};
   }
   await route.fulfill({json: {data}});
  });
  for (const language of ['vi', 'en']) {
   await page.addInitScript(value => localStorage.setItem('creatshop_language', value), language);
   const t = key => translations[language][key];
+  const dashboardSection = id => page.locator(`section[aria-labelledby="dashboard-${id}-title"]`);
+  const dashboardChart = metric => page.getByRole('img', {name: t('dash.trend') + ' · ' + t(metric), exact: true});
+  const currency = amount => `${amount.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US')} ${t('common.currency')}`;
   let productDetailButtonClass;
   for (const screen of ['dashboard', 'products', 'categories', 'orders', 'users']) {
    await page.goto(`${process.env.BASE_URL || 'http://localhost:5173'}/admin/${screen}`);
-   if (screen === 'dashboard') await page.getByRole('img', {name: t('dash.trend'), exact: true}).waitFor();
+   if (screen === 'dashboard') await dashboardChart('dash.paidValue').waitFor();
    else await page.getByRole('button', {name: t('pagination.page').replace('{{page}}', '2'), exact: true}).waitFor();
    const titleKeys = {dashboard: 'admin.dashboard', products: 'adminProduct.title', categories: 'adminCategory.title', orders: 'orders.adminOrders', users: 'adminUser.title'};
    assert.equal(await page.getByTestId('admin-page-title').innerText(), t(titleKeys[screen]));
@@ -65,69 +78,52 @@ try {
    }
    if (screen === 'dashboard') {
     const summary = page.getByRole('region', {name: t('dash.summary'), exact: true});
-    const swatches = await summary.locator('li > span').evaluateAll(elements => elements.map(element => getComputedStyle(element).backgroundColor));
-    assert.deepEqual(swatches, ['rgb(4, 120, 87)', 'rgb(29, 78, 216)', 'rgb(194, 65, 12)', 'rgb(190, 24, 93)']);
-    const cards = await summary.locator('article').evaluateAll(elements => elements.map(element => {
-     const style = getComputedStyle(element);
-     return {accent: style.borderTopColor, width: style.borderTopWidth, background: style.backgroundColor, text: style.color};
-    }));
-    assert.deepEqual(cards.map(card => card.accent), swatches, 'KPI accents must match the legend');
-    const surfaces = await summary.locator('article').evaluateAll(elements => elements.map(element => getComputedStyle(element).backgroundImage));
-    assert.ok(surfaces.every(background => background.includes('linear-gradient')), 'KPI surfaces should have a subtle gradient');
-    assert.equal(new Set(surfaces).size, 4, 'The four KPI backgrounds must keep their distinct hues');
-    await page.emulateMedia({reducedMotion: 'reduce'});
-    assert.ok((await summary.locator('article').evaluateAll(elements => elements.map(element => getComputedStyle(element).animationName))).every(name => name === 'none'), 'Reduced motion must disable decorative entry animations');
-    await page.emulateMedia({reducedMotion: 'no-preference'});
-    assert.ok((await summary.locator('article').evaluateAll(elements => elements.map(element => getComputedStyle(element).animationName))).every(name => name === 'dashboard-reveal'));
-
-    const icons = await summary.locator('article > div > span').evaluateAll(elements => elements.map(element => ({background: getComputedStyle(element).backgroundColor, text: getComputedStyle(element).color})));
-    assert.deepEqual(icons.map(icon => icon.background), swatches, 'Solid KPI icons must match their accent, not use similar pastel fills');
-    assert.ok(icons.every(icon => icon.text === 'rgb(255, 255, 255)'));
-    for (const card of cards) {
-     assert.equal(card.width, '4px');
-     assert.equal(card.background, 'rgb(255, 255, 255)');
-     assert.equal(card.text, 'rgb(15, 23, 42)', 'Use dark neutral text, not competing colored text');
+    const cards = summary.getByRole('article');
+    for (const [key, value] of [['paidValue', currency(3000000)], ['createdOrders', '60'], ['paidOrders', '30'], ['average', currency(100000)]]) {
+     const card = cards.filter({has: page.getByText(t(`dash.${key}`), {exact: true})});
+     await card.getByText(value, {exact: true}).waitFor();
     }
-    const work = page.locator('section[aria-labelledby="dashboard-work-title"] article');
-    assert.deepEqual(await work.evaluateAll(elements => elements.map(element => getComputedStyle(element).backgroundColor)),
-     Array(4).fill('rgb(255, 255, 255)'), 'Work cards must stay neutral, with color limited to their status icons');
-    assert.deepEqual(await work.locator('div > span').evaluateAll(elements => elements.map(element => getComputedStyle(element).backgroundColor)),
-     ['rgb(87, 83, 78)', 'rgb(241, 245, 249)', 'rgb(180, 83, 9)', 'rgb(241, 245, 249)'], 'Zero-count work must not look like an active warning');
-    const inventory = page.getByRole('heading', {name: t('dash.stock'), exact: true}).locator('..');
-    assert.deepEqual(await inventory.locator('strong').allTextContents(), [t('dash.stockUnits').replace('{{count}}', '26'), '0', '13', '2']);
-    assert.equal(await inventory.locator('strong').last().evaluate(element => getComputedStyle(element).color), 'rgb(76, 29, 149)');
-    assert.deepEqual(await inventory.locator('strong').evaluateAll(elements => elements.map(element => getComputedStyle(element).backgroundColor)),
-     ['rgb(51, 65, 85)', 'rgb(226, 232, 240)', 'rgb(254, 243, 199)', 'rgb(237, 233, 254)']);
-    assert.deepEqual(await inventory.locator('p').evaluateAll(elements => elements.map(element => getComputedStyle(element).backgroundColor)),
-     Array(4).fill('rgb(248, 250, 252)'), 'Inventory color belongs in the count badges, not full row fills');
-    const catalog = page.locator('section[aria-labelledby="dashboard-catalog-title"]');
-    assert.deepEqual(await catalog.locator('strong').allTextContents(), ['13', '13', '13', '13']);
-    assert.deepEqual(await catalog.locator('strong').evaluateAll(elements => elements.map(element => getComputedStyle(element).color)),
-     ['rgb(30, 64, 175)', 'rgb(6, 95, 70)', 'rgb(154, 52, 18)', 'rgb(157, 23, 77)'], 'System metrics must use distinct blue, green, orange and pink accents');
-    assert.deepEqual(await catalog.locator('strong').evaluateAll(elements => elements.map(element => getComputedStyle(element.parentElement).backgroundColor)),
-     Array(4).fill('rgb(255, 255, 255)'));
-    assert.equal(await catalog.locator('div.grid > a > svg, div.grid > p > svg').count(), 4, 'Each system metric should have a decorative icon');
-    assert.deepEqual(await catalog.locator('a').evaluateAll(elements => elements.map(element => element.getAttribute('href'))),
-     ['/admin/users', '/admin/products', '/admin/categories'], 'Color changes must preserve management links');
-   }
-   if (screen === 'dashboard') {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    assert.ok((await cards.evaluateAll(elements => elements.map(element => getComputedStyle(element).animationName))).every(name => name === 'none'), 'Reduced motion must disable card animation');
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+
+    const sections = [
+     ['work', {'dash.ready': '2', 'dash.shipped': '0', 'dash.cod': '1', 'dash.refund': '0'}, ['/admin/orders']],
+     ['stock', {'dash.totalStock': t('dash.stockUnits').replace('{{count}}', '26'), 'dash.outStock': '0', 'dash.lowStock': '13', 'dash.withoutVariants': '2'}, ['/admin/products']],
+     ['catalog', {'dash.customers': '22', 'dash.activeCustomers': '15', 'admin.totalProducts': '13', 'admin.totalCategories': '9'}, ['/admin/users', '/admin/products', '/admin/categories']],
+    ];
+    for (const [id, expectedValues, expectedLinks] of sections) {
+     const section = dashboardSection(id);
+     const values = await section.locator('dl dt + dd').evaluateAll(descriptions => Object.fromEntries(descriptions.map(value => [value.previousElementSibling.textContent.trim(), value.textContent.trim()])));
+     assert.deepEqual(values, Object.fromEntries(Object.entries(expectedValues).map(([key, value]) => [t(key), value])), `${id} values`);
+     const links = await section.getByRole('link').evaluateAll(elements => elements.map(element => element.getAttribute('href')));
+     assert.deepEqual(links.sort(), expectedLinks.sort(), `${id} links`);
+    }
+
     const help = page.getByRole('button', {name: t('dash.calculation'), exact: true});
-    const tooltip = page.locator('#dashboard-metric-help');
-    const hiddenKeys = ['dash.subtitle', 'dash.paidHint', 'dash.createdHint', 'dash.paidCountHint', 'dash.averageHint', 'dash.calculation', 'dash.moneyHint'];
-    const visibleText = await page.locator('body').innerText();
-    for (const key of hiddenKeys) assert.equal(visibleText.includes(t(key)), false, `Unexpected visible explanation: ${key}`);
-    assert.equal(await tooltip.isVisible(), false);
-    await help.hover(); assert.equal(await tooltip.isVisible(), true);
-    assert.ok((await tooltip.innerText()).includes(t('dash.moneyHint')));
-    assert.equal(await tooltip.locator('dt').count(), 4);
-    await tooltip.hover(); assert.equal(await tooltip.isVisible(), true, 'Tooltip must remain hoverable');
-    await page.mouse.move(0, 0); assert.equal(await tooltip.isVisible(), false, 'Leaving help should hide the tooltip');
-    await help.hover();
-    await page.keyboard.press('Escape'); assert.equal(await tooltip.isVisible(), false);
-    await page.mouse.move(0, 0); await help.focus(); assert.equal(await tooltip.isVisible(), true);
-    await page.keyboard.press('Escape'); assert.equal(await tooltip.isVisible(), false);
-    await help.click(); assert.equal(await tooltip.isVisible(), true, 'Tap/click must open help');
-    await page.mouse.move(0, 0);
+    const helpPanel = page.locator('#dashboard-metric-help');
+    assert.equal(await help.getAttribute('aria-controls'), 'dashboard-metric-help');
+    assert.equal(await help.getAttribute('aria-expanded'), 'false');
+    assert.equal(await helpPanel.isVisible(), false);
+    await help.press('Enter');
+    assert.equal(await help.getAttribute('aria-expanded'), 'true');
+    assert.ok((await helpPanel.innerText()).includes(t('dash.moneyHint')));
+    assert.equal(await helpPanel.locator('dt').count(), 4);
+    await page.keyboard.press('Escape'); await helpPanel.waitFor({state: 'hidden'});
+    await help.click(); await helpPanel.waitFor({state: 'visible'});
+    await page.getByRole('heading', {name: t('dash.title'), exact: true}).click();
+    await helpPanel.waitFor({state: 'hidden'});
+
+    const tableToggle = dashboardSection('report').getByText(t('dash.table'), {exact: true});
+    await tableToggle.press('Enter');
+    const dataTable = dashboardSection('report').getByRole('table');
+    assert.deepEqual(await dataTable.getByRole('columnheader').allTextContents(), [t('dash.day'), t('dash.createdOrders'), t('dash.paidValue')]);
+    assert.deepEqual(await dataTable.locator('tbody').getByRole('row').first().getByRole('cell').allTextContents(), ['2', currency(100000)]);
+    await tableToggle.press('Enter');
+    const metric = dashboardSection('report').getByRole('combobox', {name: t('dash.metric')});
+    await metric.selectOption('ordersCreated');
+    await dashboardChart('dash.createdOrders').waitFor();
+    await metric.selectOption('paidOrderValue');
    }
    if (screen === 'products') {
     assert.equal(await page.getByRole('combobox', {name: t('pagination.itemsPerPage'), exact: true}).inputValue(), '5');
@@ -166,7 +162,11 @@ try {
     assert.equal((await detail.innerText()).includes('Changed current product'), false);
     await page.keyboard.press('Escape');
    }
-   const toggle = page.getByRole('button', {name: t('common.filters'), exact: true});
+   const toggle = screen === 'dashboard'
+    ? page.getByRole('button', {name: new RegExp(`^${t('dash.period')} `)})
+    : page.getByRole('button', {name: t('common.filters'), exact: true});
+   const defaultPeriod = screen === 'dashboard' ? await toggle.innerText() : '';
+   if (screen === 'dashboard') assert.match(defaultPeriod, /\d.*\d/, 'The applied dates stay visible with filters closed');
    const panel = page.locator(`#admin-${screen}-filters`);
    assert.equal(await toggle.getAttribute('aria-controls'), `admin-${screen}-filters`);
    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
@@ -182,22 +182,44 @@ try {
    await page.clock.resume();
    const reset = panel.getByRole('button', {name: t('common.reset'), exact: true});
    if (screen === 'dashboard') {
-    const preset = panel.locator('select');
+    const preset = panel.getByRole('combobox', {name: t('dash.period'), exact: true});
     const presetResponse = page.waitForResponse(response => response.url().includes('/admin/dashboard?') && response.status() === 200);
     await preset.selectOption('7');
     await presetResponse;
-    assert.equal(await toggle.locator('span').innerText(), '1');
-    await toggle.click();
-    assert.equal(await page.getByRole('status').filter({hasText: t('common.activeFilters').replace('{{count}}', '1')}).isVisible(), true);
-    await toggle.click();
-    await page.getByRole('img', {name: t('dash.trend'), exact: true}).waitFor();
     const presetRequest = requests.findLast(url => url.pathname.endsWith('/admin/dashboard'));
     assert.equal((Date.parse(presetRequest.searchParams.get('toDate')) - Date.parse(presetRequest.searchParams.get('fromDate'))) / 86400000, 6);
+    const chart = dashboardChart('dash.paidValue');
+    await chart.waitFor();
+    await dashboardSection('report').getByText(currency(700000), {exact: true}).waitFor();
+    const weekPeriod = await toggle.innerText();
+    assert.notEqual(weekPeriod, defaultPeriod, 'Choosing a preset changes the applied period');
+    await toggle.click();
+    assert.equal(await panel.isVisible(), false);
+    assert.equal(await toggle.innerText(), weekPeriod, 'Closing filters keeps the applied dates visible');
+    await toggle.click();
+
     const dates = panel.locator('input[type="date"]');
+    const apply = panel.getByRole('button', {name: t('dash.apply'), exact: true});
     await dates.nth(0).fill('2026-11-15'); await dates.nth(1).fill('2026-11-14');
-    assert.equal(await panel.getByRole('button', {name: t('dash.apply'), exact: true}).isDisabled(), true);
+    assert.equal(await apply.isDisabled(), true);
+    assert.equal(await panel.getByRole('alert').innerText(), t('dash.invalidRange'));
     await toggle.click(); assert.equal(await panel.isVisible(), false);
     await toggle.click(); assert.equal(await dates.nth(0).inputValue(), '2026-11-15');
+    await dates.nth(1).fill('2026-11-17');
+    assert.equal(await panel.getByRole('status').innerText(), t('dash.pendingRange'));
+    assert.equal(await toggle.innerText(), weekPeriod, 'Editing valid dates keeps the applied range until submission');
+    const customResponse = page.waitForResponse(response => {
+     const url = new URL(response.url());
+     return url.pathname.endsWith('/admin/dashboard') && url.searchParams.get('fromDate') === '2026-11-15'
+      && url.searchParams.get('toDate') === '2026-11-17' && response.status() === 200;
+    });
+    await apply.click();
+    await customResponse;
+    await chart.waitFor();
+    assert.notEqual(await toggle.innerText(), weekPeriod, 'Applying custom dates updates the displayed range');
+    await dashboardSection('report').getByText(currency(300000), {exact: true}).waitFor();
+    await dashboardSection('work').locator('dd').filter({hasText: /^2$/}).waitFor();
+
     const defaults = dashboardRange(30);
     const resetResponse = page.waitForResponse(response => {
      const url = new URL(response.url());
@@ -206,15 +228,13 @@ try {
     });
     await reset.click();
     await resetResponse;
-    await page.getByRole('img', {name: t('dash.trend'), exact: true}).waitFor();
+    await chart.waitFor();
     assert.equal(await preset.inputValue(), '30');
     assert.equal(await dates.nth(0).inputValue(), defaults.fromDate);
     assert.equal(await dates.nth(1).inputValue(), defaults.toDate);
-    const resetRequest = requests.findLast(url => url.pathname.endsWith('/admin/dashboard'));
-    assert.equal(resetRequest.searchParams.get('fromDate'), defaults.fromDate);
-    assert.equal(resetRequest.searchParams.get('toDate'), defaults.toDate);
+    assert.equal(await toggle.innerText(), defaultPeriod);
     assert.equal(await panel.getByRole('alert').count(), 0);
-    assert.equal(await panel.getByRole('button', {name: t('dash.apply'), exact: true}).isDisabled(), false);
+    assert.equal(await apply.isDisabled(), true, 'The applied period cannot be submitted again without changes');
    } else {
     const previous = page.getByRole('button', {name: t('common.previous'), exact: true});
     await page.getByRole('button', {name: t('pagination.page').replace('{{page}}', '2'), exact: true}).click();
@@ -236,9 +256,11 @@ try {
     assert.equal(await previous.isDisabled(), true);
     assert.equal(await page.locator('tbody tr').count(), 5);
    }
-   assert.equal(await toggle.locator('span').count(), 0, 'Reset must clear the active filter badge');
-   for (const width of [390, 768, 1024, 1280, 1440, 1920]) {
+   if (screen !== 'dashboard') assert.equal(await toggle.locator('span').count(), 0, 'Reset must clear the active filter badge');
+   for (const width of [320, 390, 768, 1024, 1280, 1440, 1920]) {
+    if (width === 320 && screen !== 'dashboard') continue;
     await page.setViewportSize({width, height: 900});
+    if (screen === 'dashboard') await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, null, {timeout: 3000});
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${language}/${screen}: overflow at ${width}`);
     if (screen === 'orders') {
      const region = page.getByRole('region', {name: t('orders.adminOrders'), exact: true});
@@ -280,41 +302,92 @@ try {
      }
     }
     if (screen === 'dashboard') {
-     const help = page.getByRole('button', {name: t('dash.calculation'), exact: true});
-     if (width === 390) {
-      await page.getByRole('heading', {name: t('dash.title'), exact: true}).tap();
-      await help.tap(); assert.equal(await page.locator('#dashboard-metric-help').isVisible(), true, 'Touch must open help');
-      await page.getByRole('heading', {name: t('dash.title'), exact: true}).tap();
-      assert.equal(await page.locator('#dashboard-metric-help').isVisible(), false, 'Touching outside must close help');
+     if (width === 320) {
+      const tableToggle = dashboardSection('report').getByText(t('dash.table'), {exact: true});
+      await tableToggle.press('Enter');
+      const table = dashboardSection('report').getByRole('region', {name: t('dash.table'), exact: true});
+      assert.equal(await table.evaluate(element => element.scrollWidth <= element.clientWidth), true, 'All three table columns fit at 320 px');
+      await tableToggle.press('Enter');
      }
-     await page.mouse.move(0, 0); await toggle.focus(); await help.focus();
-     const tooltip = page.locator('#dashboard-metric-help');
-     assert.equal(await tooltip.isVisible(), true);
-     const helpBox = await help.boundingBox();
-     const legendBox = await page.getByRole('list', {name: t('dash.colorLegend'), exact: true}).boundingBox();
-     const tooltipBox = await tooltip.boundingBox();
-     assert.ok(helpBox.x >= legendBox.x + legendBox.width, 'Help must sit to the right of the legend');
-     assert.ok(helpBox.y < legendBox.y + legendBox.height && legendBox.y < helpBox.y + helpBox.height, 'Help must share the legend row');
-     assert.ok(tooltipBox.x >= 0 && tooltipBox.x + tooltipBox.width <= width, 'Tooltip must stay inside the viewport');
+     const help = page.getByRole('button', {name: t('dash.calculation'), exact: true});
+     const helpPanel = page.locator('#dashboard-metric-help');
+     const heading = page.getByRole('heading', {name: t('dash.title'), exact: true});
+     if (width === 390) {
+      await help.tap(); await helpPanel.waitFor({state: 'visible'});
+      await heading.tap(); await helpPanel.waitFor({state: 'hidden'});
+     }
+     await help.press('Enter');
+     await helpPanel.waitFor({state: 'visible'});
+     const helpBox = await helpPanel.boundingBox();
+     assert.ok(helpBox.x >= 0 && helpBox.x + helpBox.width <= width + 1, 'Metric help must fit within the viewport');
      await page.keyboard.press('Escape');
-     const work = await page.locator('section[aria-labelledby="dashboard-work-title"]').boundingBox();
-     const trend = await page.locator('section[aria-labelledby="dashboard-trend-title"]').boundingBox();
-     const stock = await page.locator('section[aria-labelledby="dashboard-stock-title"]').boundingBox();
-     const catalog = await page.locator('section[aria-labelledby="dashboard-catalog-title"]').boundingBox();
-     assert.ok(work.y + work.height <= trend.y, 'Current work should appear before the chart');
-     assert.ok(catalog.y >= stock.y + stock.height, 'System counts should sit below inventory alerts');
-     assert.ok(Math.abs(stock.x - catalog.x) < 1, 'Sidebar cards should be aligned');
+     const work = await dashboardSection('work').boundingBox();
+     const stock = await dashboardSection('stock').boundingBox();
+     const report = await dashboardSection('report').boundingBox();
+     const catalog = await dashboardSection('catalog').boundingBox();
+     assert.ok(report.y >= Math.max(work.y + work.height, stock.y + stock.height) - 1, 'Current work and inventory precede the report');
+     assert.ok(catalog.y >= report.y + report.height - 1, 'System counts follow the report');
      if (width >= 1280) {
-      assert.ok(stock.x >= trend.x + trend.width, 'Inventory should sit beside the chart on desktop');
-      assert.ok(Math.abs(stock.y - trend.y) < 1, 'Chart and sidebar should start together');
-      assert.ok(trend.width > stock.width, 'The chart needs the wider column');
-      assert.ok(catalog.height < stock.height, 'System counts must not stretch to inventory height');
-     } else assert.ok(stock.y >= trend.y + trend.height, 'Narrow screens should stack the chart and sidebar');
+      assert.ok(stock.x >= work.x + work.width - 1 && Math.abs(stock.y - work.y) <= 1, 'Desktop places inventory beside current work');
+      assert.ok(work.width > stock.width, 'The current work panel is wider');
+     } else if (width <= 768) {
+      assert.ok(stock.y >= work.y + work.height - 1, 'Narrow layouts put current work before inventory');
+     }
     }
    }
    await toggle.click(); assert.equal(await panel.isVisible(), false);
    console.log(`PASS: ${language}/${screen}: initially hidden, keyboard toggle, persistent values, reset and responsive layout`);
   }
  }
+ const t = key => translations.en[key];
+ failDashboard = true;
+ await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 100)));
+ await page.goto(`${process.env.BASE_URL || 'http://localhost:5173'}/admin/dashboard`);
+ const summary = page.getByRole('region', {name: t('dash.summary'), exact: true});
+ const paidValue = summary.getByRole('article').filter({has: page.getByRole('heading', {name: t('dash.paidValue'), exact: true})});
+ const loadError = page.getByRole('alert').filter({hasText: t('dash.error')});
+ await loadError.waitFor();
+ const zero = paidValue.getByText(`0 ${t('common.currency')}`, {exact: true});
+ assert.equal(await zero.isVisible(), false, 'A failed request must not claim a zero paid total');
+ emptyDashboard = true;
+ failDashboard = false;
+ await loadError.getByRole('button', {name: t('dash.retry'), exact: true}).click();
+ await page.getByText(t('dash.noOrders'), {exact: true}).waitFor();
+ await zero.waitFor();
+ await loadError.waitFor({state: 'hidden'});
+
+ failDashboard = true;
+ await page.clock.runFor(10050);
+ const stale = page.getByRole('status').filter({hasText: t('common.syncDelayed')});
+ await stale.waitFor();
+ assert.equal(await zero.isVisible(), true, 'Background failure keeps the latest result visible');
+ emptyDashboard = false;
+ failDashboard = false;
+ await page.clock.runFor(10050);
+ await paidValue.getByText(`3,000,000 ${t('common.currency')}`, {exact: true}).waitFor();
+ await stale.waitFor({state: 'hidden'});
+
+ const period = page.getByRole('button', {name: new RegExp(`^${t('dash.period')} `)});
+ await period.click();
+ const filters = page.locator('#admin-dashboard-filters');
+ let releaseDashboard;
+ holdDashboard = new Promise(resolve => { releaseDashboard = resolve; });
+ await filters.getByRole('combobox', {name: t('dash.period'), exact: true}).selectOption('7');
+ const work = page.getByRole('region', {name: t('dash.work'), exact: true});
+ assert.deepEqual(await work.locator('dd').allTextContents(), ['0', '1', '2', '0'], 'Period requests keep current work visible');
+ const weekPeriod = await period.innerText();
+ const from = filters.locator('input[type="date"]').first();
+ await from.fill('2026-11-15');
+ await filters.locator('input[type="date"]').last().fill('2026-11-17');
+ const apply = filters.getByRole('button', {name: t('dash.apply'), exact: true});
+ assert.equal(await apply.isDisabled(), true, 'The request remains pending while dates are edited');
+ assert.equal(await period.innerText(), weekPeriod, 'The draft cannot replace the applied period');
+ releaseDashboard();
+ await paidValue.getByText(`700,000 ${t('common.currency')}`, {exact: true}).waitFor();
+ assert.equal(await from.inputValue(), '2026-11-15');
+ assert.equal(await period.innerText(), weekPeriod);
+ assert.equal(await apply.isDisabled(), false);
+ await filters.getByRole('status').filter({hasText: t('dash.pendingRange')}).waitFor();
+ console.log('PASS: dashboard distinguishes errors from empty results, retries, preserves stale data and keeps drafts during requests');
  assert.deepEqual(errors, []);
 } finally {await browser.close();}
