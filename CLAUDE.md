@@ -1,0 +1,3 @@
+# CreaTShop guidance
+
+@AGENTS.md
