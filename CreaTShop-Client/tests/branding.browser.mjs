@@ -11,7 +11,7 @@ try {
             if (admin) await page.addInitScript(() => localStorage.setItem('CreaT_auth', JSON.stringify({token: 'mock', idUser: 'admin', roles: ['ROLE_ADMIN']})));
             await page.route('**/api/v1/**', route => route.fulfill({json: {data: []}}));
             await page.goto(base + (admin ? '/admin/products' : '/'));
-            const logos = page.locator('img[src*="creat-logo"]');
+            const logos = page.locator(admin ? 'img[src*="creat-logo"]:visible' : 'img[src*="creat-logo"]');
             await logos.first().waitFor();
             assert.equal(await logos.count(), admin ? 1 : 2);
             for (const logo of await logos.all()) {
