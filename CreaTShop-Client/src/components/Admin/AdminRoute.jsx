@@ -8,7 +8,7 @@ import {useLanguage} from '../../i18n/LanguageContext';
 
 const AdminRoute = () => {
   const { user } = useAuth();
-  const {t} = useLanguage();
+  const {t, language} = useLanguage();
   const navigate = useNavigate();
   const [isAuthorized, setIsAuthorized] = useState(null);
 
@@ -23,12 +23,9 @@ const AdminRoute = () => {
   }, [user, navigate, t]);
 
   return isAuthorized ? (
-    <div className="flex min-h-screen flex-col md:h-screen md:flex-row">
-      {/* Sidebar cố định */}
+    <div className="admin-shell" lang={language}>
       <SidebarAdmin />
-
-      {/* Nội dung chính với scroll-y */}
-      <div className="min-w-0 flex-1 flex flex-col md:ml-[240px] md:overflow-y-auto">
+      <div className="admin-shell__workspace">
         <HeaderAdmin />
         <div className="p-4">
           <Outlet />

@@ -59,6 +59,8 @@ try {
   await page.addInitScript(value => localStorage.setItem('creatshop_language', value), language);
   const t = key => translations[language][key];
   const dashboardSection = id => page.locator(`section[aria-labelledby="dashboard-${id}-title"]`);
+  const dashboardSummary = page.getByRole('region', {name: t('dash.summary'), exact: true});
+  const dashboardTrend = dashboardSection('trend');
   const dashboardChart = metric => page.getByRole('img', {name: t('dash.trend') + ' · ' + t(metric), exact: true});
   const currency = amount => `${amount.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US')} ${t('common.currency')}`;
   let productDetailButtonClass;
@@ -77,8 +79,7 @@ try {
     await detail.getByRole('button', {name: t('orders.closeDetail'), exact: true}).click();
    }
    if (screen === 'dashboard') {
-    const summary = page.getByRole('region', {name: t('dash.summary'), exact: true});
-    const cards = summary.getByRole('article');
+    const cards = dashboardSummary.getByRole('article');
     for (const [key, value] of [['paidValue', currency(3000000)], ['createdOrders', '60'], ['paidOrders', '30'], ['average', currency(100000)]]) {
      const card = cards.filter({has: page.getByText(t(`dash.${key}`), {exact: true})});
      await card.getByText(value, {exact: true}).waitFor();
@@ -114,13 +115,13 @@ try {
     await page.getByRole('heading', {name: t('dash.title'), exact: true}).click();
     await helpPanel.waitFor({state: 'hidden'});
 
-    const tableToggle = dashboardSection('report').getByText(t('dash.table'), {exact: true});
+    const tableToggle = dashboardTrend.getByText(t('dash.table'), {exact: true});
     await tableToggle.press('Enter');
-    const dataTable = dashboardSection('report').getByRole('table');
+    const dataTable = dashboardTrend.getByRole('table');
     assert.deepEqual(await dataTable.getByRole('columnheader').allTextContents(), [t('dash.day'), t('dash.createdOrders'), t('dash.paidValue')]);
     assert.deepEqual(await dataTable.locator('tbody').getByRole('row').first().getByRole('cell').allTextContents(), ['2', currency(100000)]);
     await tableToggle.press('Enter');
-    const metric = dashboardSection('report').getByRole('combobox', {name: t('dash.metric')});
+    const metric = dashboardTrend.getByRole('combobox', {name: t('dash.metric')});
     await metric.selectOption('ordersCreated');
     await dashboardChart('dash.createdOrders').waitFor();
     await metric.selectOption('paidOrderValue');
@@ -190,7 +191,7 @@ try {
     assert.equal((Date.parse(presetRequest.searchParams.get('toDate')) - Date.parse(presetRequest.searchParams.get('fromDate'))) / 86400000, 6);
     const chart = dashboardChart('dash.paidValue');
     await chart.waitFor();
-    await dashboardSection('report').getByText(currency(700000), {exact: true}).waitFor();
+    await dashboardSummary.getByText(currency(700000), {exact: true}).waitFor();
     const weekPeriod = await toggle.innerText();
     assert.notEqual(weekPeriod, defaultPeriod, 'Choosing a preset changes the applied period');
     await toggle.click();
@@ -217,7 +218,7 @@ try {
     await customResponse;
     await chart.waitFor();
     assert.notEqual(await toggle.innerText(), weekPeriod, 'Applying custom dates updates the displayed range');
-    await dashboardSection('report').getByText(currency(300000), {exact: true}).waitFor();
+    await dashboardSummary.getByText(currency(300000), {exact: true}).waitFor();
     await dashboardSection('work').locator('dd').filter({hasText: /^2$/}).waitFor();
 
     const defaults = dashboardRange(30);
@@ -302,10 +303,14 @@ try {
      }
     }
     if (screen === 'dashboard') {
+     const filtersBox = await panel.boundingBox();
+     assert.ok(filtersBox.x >= 0 && filtersBox.x + filtersBox.width <= width + 1, 'Date filters must fit within the viewport');
+     await toggle.press('Escape');
+     assert.equal(await panel.isVisible(), false);
      if (width === 320) {
-      const tableToggle = dashboardSection('report').getByText(t('dash.table'), {exact: true});
+      const tableToggle = dashboardTrend.getByText(t('dash.table'), {exact: true});
       await tableToggle.press('Enter');
-      const table = dashboardSection('report').getByRole('region', {name: t('dash.table'), exact: true});
+      const table = dashboardTrend.getByRole('region', {name: t('dash.table'), exact: true});
       assert.equal(await table.evaluate(element => element.scrollWidth <= element.clientWidth), true, 'All three table columns fit at 320 px');
       await tableToggle.press('Enter');
      }
@@ -321,18 +326,39 @@ try {
      const helpBox = await helpPanel.boundingBox();
      assert.ok(helpBox.x >= 0 && helpBox.x + helpBox.width <= width + 1, 'Metric help must fit within the viewport');
      await page.keyboard.press('Escape');
-     const work = await dashboardSection('work').boundingBox();
-     const stock = await dashboardSection('stock').boundingBox();
-     const report = await dashboardSection('report').boundingBox();
-     const catalog = await dashboardSection('catalog').boundingBox();
-     assert.ok(report.y >= Math.max(work.y + work.height, stock.y + stock.height) - 1, 'Current work and inventory precede the report');
-     assert.ok(catalog.y >= report.y + report.height - 1, 'System counts follow the report');
-     if (width >= 1280) {
-      assert.ok(stock.x >= work.x + work.width - 1 && Math.abs(stock.y - work.y) <= 1, 'Desktop places inventory beside current work');
-      assert.ok(work.width > stock.width, 'The current work panel is wider');
-     } else if (width <= 768) {
-      assert.ok(stock.y >= work.y + work.height - 1, 'Narrow layouts put current work before inventory');
+     const regions = {
+      report: dashboardSection('report'), summary: dashboardSummary, trend: dashboardTrend,
+      work: dashboardSection('work'), stock: dashboardSection('stock'), catalog: dashboardSection('catalog'),
+     };
+     const compact = width <= 700;
+     const order = compact
+      ? ['work', 'stock', 'report', 'summary', 'trend', 'catalog']
+      : ['report', 'summary', 'trend', 'work', 'stock', 'catalog'];
+     const elements = await Promise.all(order.map(key => regions[key].elementHandle()));
+     assert.ok(await page.evaluate(nodes => nodes.every((node, index) =>
+      index === 0 || Boolean(nodes[index - 1].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)
+     ), elements), 'Reading and focus order follow the dashboard layout');
+     const [report, summary, trend, work, stock, catalog] = await Promise.all(
+      Object.values(regions).map(region => region.boundingBox())
+     );
+     const after = (next, previous) => next.y >= previous.y + previous.height - 1;
+     assert.ok(after(summary, report) && after(trend, summary), 'Applied dates precede KPIs and the sales chart');
+     const cardBackgrounds = await dashboardSummary.getByRole('article').evaluateAll(cards =>
+      cards.map(card => getComputedStyle(card).backgroundColor));
+     assert.deepEqual(cardBackgrounds, Array(4).fill('rgb(255, 255, 255)'), 'All four KPI cards use the white Admin surface');
+     if (compact) {
+      assert.ok(after(stock, work) && after(report, stock), 'On mobile, current work and inventory appear first');
+      assert.ok(after(catalog, trend), 'System data follows the sales chart on mobile');
+     } else {
+      assert.ok(work.x >= trend.x + trend.width - 1 && Math.abs(work.y - trend.y) <= 1, 'Sales chart and work queue share a row');
+      const reportShare = trend.width / (trend.width + work.width);
+      assert.ok(Math.abs(reportShare - (width >= 1280 ? .65 : .62)) < .02, 'Sales chart has the approved share of the row');
+      assert.ok(after(stock, trend) && after(catalog, work), 'Inventory and system data sit below chart and work');
+      const cards = await dashboardSummary.getByRole('article').evaluateAll(items => items.map(item => item.offsetTop));
+      assert.equal(cards.length, 4);
+      assert.ok(cards.every(top => top === cards[0]), 'Four KPIs share the top row');
      }
+     await toggle.click();
     }
    }
    await toggle.click(); assert.equal(await panel.isVisible(), false);
@@ -374,7 +400,7 @@ try {
  holdDashboard = new Promise(resolve => { releaseDashboard = resolve; });
  await filters.getByRole('combobox', {name: t('dash.period'), exact: true}).selectOption('7');
  const work = page.getByRole('region', {name: t('dash.work'), exact: true});
- assert.deepEqual(await work.locator('dd').allTextContents(), ['0', '1', '2', '0'], 'Period requests keep current work visible');
+ assert.deepEqual(await work.locator('dd').allTextContents().then(values => values.sort()), ['0', '0', '1', '2'], 'Period requests keep current work visible');
  const weekPeriod = await period.innerText();
  const from = filters.locator('input[type="date"]').first();
  await from.fill('2026-11-15');

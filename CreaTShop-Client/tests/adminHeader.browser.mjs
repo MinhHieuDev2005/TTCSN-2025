@@ -62,6 +62,31 @@ try {
         }
         await page.goto(base + '/admin/categories');
         const header = page.getByTestId('admin-header');
+        const menu = header.locator('button[aria-controls="admin-navigation-panel"]');
+        if (width <= 920) {
+            const nav = page.locator('#admin-navigation-panel > nav');
+            assert.equal(await nav.isVisible(), false);
+            await menu.press('Enter');
+            assert.equal(await menu.getAttribute('aria-expanded'), 'true');
+            const links = nav.getByRole('link');
+            assert.equal(await links.count(), 6);
+            assert.equal(await nav.locator('a[aria-current="page"]').getAttribute('href'), '/admin/categories');
+            await page.keyboard.press('Tab');
+            assert.equal(await links.first().evaluate(link => link === document.activeElement), true);
+            await page.keyboard.press('Escape');
+            assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+            assert.equal(await menu.evaluate(button => button === document.activeElement), true);
+            await menu.press('Space');
+            await nav.locator('a[href="/admin/dashboard"]').press('Enter');
+            await page.waitForURL(base + '/admin/dashboard');
+            await nav.waitFor({state: 'hidden'});
+            await page.goto(base + '/admin/categories');
+        } else {
+            const nav = page.locator('.sidebar-admin > nav');
+            assert.equal(await menu.isVisible(), false);
+            assert.equal(await nav.getByRole('link').count(), 6);
+            assert.equal(await nav.locator('a[aria-current="page"]').getAttribute('href'), '/admin/categories');
+        }
         const account = header.locator('button[aria-controls="admin-account-panel"]');
         const store = header.getByRole('link', {name: text('admin.viewStore'), exact: true});
         assert.equal(await store.getAttribute('target'), '_blank');
@@ -118,6 +143,14 @@ try {
     await account.click();
     await page.locator('#admin-account-panel').getByRole('button', {name: translations.en['nav.logout'], exact: true}).waitFor();
     await page.close();
+    passed++;
+    const {page: mobile} = await pageFor({width: 320});
+    await mobile.goto(base + '/admin/categories');
+    const mobileMenu = mobile.locator('button[aria-controls="admin-navigation-panel"]');
+    await mobileMenu.press('Enter');
+    await mobile.locator('#admin-navigation-panel').getByRole('button', {name: 'EN', exact: true}).press('Enter');
+    await mobile.getByTestId('admin-page-title').getByText(translations.en['adminCategory.title'], {exact: true}).waitFor();
+    await mobile.close();
     passed++;
     assert.deepEqual(errors, []);
     console.log(`PASS: ${passed} admin header browser groups; all HTTP/SSE mocked, no real data modified.`);
