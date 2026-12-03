@@ -5,7 +5,8 @@
 - Optional description (4000 characters), material, style and occasion (200 each), including admin forms and customer detail display.
 - Keyword, semantic and hybrid search with backend pagination, category, price and same-variant color/size/stock filters.
 - Conservative positive audience inference from Vietnamese/English query markers, enforced through existing category types before ranking in every mode. `appliedFilters.audiences` exposes inferred MEN/WOMEN/BOY/GIRL constraints; explicit category filters intersect them. See the audience follow-up below for intentionally unsupported ambiguous queries.
-- Vietnamese budget patterns: `duoi/toi da/khong qua`, `tren/toi thieu`, `tu ... den ...`; accents and units VND/dong, k/nghin/ngan, trieu are supported. Explicit price filters override inferred bounds individually. Bounds are inclusive. Other natural-language constraints are semantic text, not guaranteed hard filters.
+- Vietnamese budget patterns support `duoi/toi da/khong qua`, `tren/toi thieu`, and `tu ... den ...`, with accents and units VND/dong, k/nghin/ngan, and trieu. Explicit price filters override inferred bounds individually. Bounds are inclusive.
+- Supported color, size, and minimum quantity patterns constrain the same variant before ranking. The API reports inferred constraints in `appliedFilters`. See [variant search constraints](SEARCH_VARIANT_INTENT.md) for supported syntax and precedence.
 - Personalization from authenticated views, current cart products and delivered orders; similar products; delivered-order popularity fallback. Without delivered orders, ties use descending product ID. The UI labels this fallback "Featured products", not "best sellers".
 - Asynchronous indexing with content hashes and model versions, timeout, and a 30-second query-encoder failure cooldown.
 
@@ -21,7 +22,7 @@ SOURCE CreaTShop-server/creatshop/database/20261116-ai-discovery.sql;
 
 The script adds nullable columns and two tables. It does not rewrite prices, stock, payments or historical orders. MySQL DDL is not transactional; inspect partial failures and restore a verified backup instead of blindly rerunning. Foreign keys cascade deleted users/products from the new tables.
 
-This migration is required even with AI disabled: search/recommendation APIs and authenticated views use the new tables. Hibernate does not create these JDBC-managed tables. Fresh databases need the migration after the base schema and earlier migrations too. Restart with `spring.jpa.hibernate.ddl-auto=validate`.
+Databases initialized from an older schema need this migration even with AI disabled. Search, recommendations, and authenticated views use the new tables, which Hibernate does not create. Restart an upgraded backend with `spring.jpa.hibernate.ddl-auto=validate`. The [synthetic Docker demo](SYNTHETIC_DEMO.md) initializes the current schema directly.
 
 ## Local model service
 

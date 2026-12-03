@@ -59,13 +59,13 @@ MySQL 8
 | Address | Quản lý địa chỉ giao hàng của người dùng |
 | Payment | Tạo và cập nhật trạng thái thanh toán |
 | Order | Tạo đơn hàng, hủy đơn, xem đơn, chuyển trạng thái đơn |
-| VNPay | Tạo URL thanh toán và nhận callback return |
+| VNPay | Tạo URL thanh toán và nhận kết quả qua return và IPN |
 
 ## 2. Yêu cầu môi trường
 
 | Công cụ | Phiên bản khuyến nghị | Ghi chú |
 |:--|:--|:--|
-| JDK | 17 | Dockerfile dùng OpenJDK 17; `pom.xml` khai báo `java.version=17` |
+| JDK | 17 | Dockerfile dùng Eclipse Temurin 17. `pom.xml` khai báo `java.version=17` |
 | Maven | 3.8+ | Có thể dùng Maven Wrapper `mvnw`/`mvnw.cmd` trong repo |
 | MySQL | 8.0 | Docker Compose dùng image `mysql:8.0` |
 | Docker | 24+ | Dùng nếu chạy database và app bằng container |
@@ -83,63 +83,40 @@ CreaTShop-server/creatshop
 
 ### 3.1. Chạy bằng Docker Compose
 
-Docker Compose sẽ khởi động MySQL và Spring Boot API. Script `db/init/init.sql` được mount vào MySQL để tạo database `creatshopdb3`, schema và dữ liệu mẫu.
+Với bản clone mới, làm theo [hướng dẫn demo tổng hợp](../docs/SYNTHETIC_DEMO.md) để chạy `docker-compose.demo.yml` với schema và dữ liệu mẫu hiện hành. Frontend demo ở `http://127.0.0.1:15174`, API ở `http://127.0.0.1:19081/api/v1`.
 
-```powershell
-cd CreaTShop-server\creatshop
-docker compose up -d --build
-```
-
-Kiểm tra container:
-
-```powershell
-docker compose ps
-```
-
-Dừng môi trường:
-
-```powershell
-docker compose down
-```
-
-Endpoint sau khi chạy:
-
-```text
-API Base URL : http://localhost:8080/api/v1
-Swagger UI  : http://localhost:8080/swagger-ui/index.html
-OpenAPI JSON: http://localhost:8080/v3/api-docs
-MySQL       : localhost:3307
-```
+File `docker-compose.yml` mặc định dùng `db/init/init.sql` với schema cũ. Xem [ghi chú về Compose và dữ liệu hiện có](../docs/BACKEND_CONFIG.md#docker-and-production) trước khi thao tác với stack cũ.
 
 ### 3.2. Chạy trực tiếp bằng Maven Wrapper
 
-Yêu cầu MySQL local đã chạy. Sau khi clone, tạo file cấu hình local từ template:
+Chuẩn bị MySQL 8 với schema hiện hành và thiết lập kết nối MySQL, JWT theo [hướng dẫn cấu hình local](../docs/BACKEND_CONFIG.md#local-development). Chạy từ thư mục gốc repo.
 
 ```powershell
-Copy-Item src\main\resources\application.properties.example src\main\resources\application.properties
-```
-
-Sau đó cập nhật user/password MySQL trong `application.properties` nếu khác giá trị mặc định.
-
-```powershell
-cd CreaTShop-server\creatshop
+Set-Location CreaTShop-server/creatshop
 .\mvnw.cmd spring-boot:run
 ```
 
-Nếu dùng Git Bash/Linux/macOS:
+Trên Linux/macOS:
 
 ```bash
 cd CreaTShop-server/creatshop
-./mvnw spring-boot:run
+sh ./mvnw spring-boot:run
 ```
+
+Mặc định API chạy tại `http://localhost:8080/api/v1`, Swagger UI ở `/swagger-ui/index.html` và OpenAPI JSON ở `/v3/api-docs`.
 
 ### 3.3. Build và test
 
+Chạy trong `CreaTShop-server/creatshop` để biên dịch mã kiểm thử và build backend.
+
 ```powershell
-cd CreaTShop-server\creatshop
 .\mvnw.cmd test
 .\mvnw.cmd clean install
 ```
+
+Trên Linux/macOS, dùng `sh ./mvnw test` và `sh ./mvnw clean install`.
+
+Để biên dịch và chạy bộ kiểm thử hồi quy, mở Windows PowerShell tại thư mục gốc repo và chạy `./scripts/test-backend.ps1`. [Mô tả bộ kiểm thử](../docs/GIT_FLOW.md#run-checks)
 
 ### 3.4. Cấu hình kết nối frontend
 
@@ -157,7 +134,7 @@ Authorization: Bearer <accessToken>
 
 ## 4. Cấu hình môi trường backend
 
-Các cấu hình chính nằm trong:
+Các giá trị mặc định công khai và tên biến môi trường nằm trong:
 
 ```text
 CreaTShop-server/creatshop/src/main/resources/application.properties
@@ -180,7 +157,7 @@ CreaTShop-server/creatshop/src/main/resources/application.properties
 | `vnp.url` | URL thanh toán VNPay sandbox |
 | `vnp.return-url` | URL frontend nhận kết quả thanh toán |
 
-Không nên dùng secret production trực tiếp trong file properties đã commit. Khi deploy, nên chuyển JWT secret, Cloudinary secret, VNPay secret và thông tin database sang biến môi trường hoặc secret manager.
+Đặt thông tin xác thực local trong `CreaTShop-server/creatshop/config/application.properties` đã được Git bỏ qua hoặc qua biến môi trường. Khi deploy, lấy giá trị từ môi trường hoặc secret store. [Thiết lập cấu hình backend](../docs/BACKEND_CONFIG.md)
 
 ## 5. Cấu trúc thư mục cốt lõi
 
@@ -189,7 +166,8 @@ CreaTShop-server/
 └── creatshop/
     ├── db/
     │   └── init/
-    │       └── init.sql                 # Tạo schema và seed data MySQL
+    │       └── init.sql                 # Schema và dữ liệu của Compose cũ
+    ├── database/                       # Migration SQL và schema/seed demo hiện hành
     ├── src/main/java/com/example/creatshop/
     │   ├── config/                      # Cloudinary, OpenAPI, VNPay, security beans
     │   ├── constant/                    # Endpoint, enum, message keys
@@ -221,7 +199,7 @@ CreaTShop-server/
 
 ## 6. Chuẩn response và lỗi
 
-Tất cả API nghiệp vụ dùng response wrapper:
+Phần lớn API nghiệp vụ dùng response wrapper:
 
 ```json
 {
@@ -244,7 +222,8 @@ Tất cả API nghiệp vụ dùng response wrapper:
 | HTTP status | Trường hợp |
 |:--|:--|
 | `400 Bad Request` | Validation fail, dữ liệu không hợp lệ, entity không tồn tại theo custom exception hiện tại |
-| `403 Forbidden` | Không có quyền, token không hợp lệ, tài khoản bị khóa |
+| `401 Unauthorized` | Thiếu token, token không hợp lệ hoặc tài khoản không còn được xác thực |
+| `403 Forbidden` | Tài khoản đã xác thực thiếu quyền, hoặc đăng nhập bị từ chối do tài khoản bị khóa |
 | `404 Not Found` | Một số annotation Swagger mô tả 404, nhưng `GlobalExceptionHandler` hiện map nhiều `NotFoundException` về 400 |
 | `500 Internal Server Error` | Lỗi ngoài các exception handler hiện có |
 
@@ -276,8 +255,10 @@ Server dùng Spring Security stateless với JWT.
 | `GET /variants/**` | Public |
 | `/carts/**` | Authenticated |
 | `/addresses/**` | Authenticated |
-| `/orders/**` | Authenticated, riêng chuyển trạng thái next yêu cầu `ROLE_ADMIN` |
-| `/payments/**` | Authenticated |
+| `/orders/**` | Authenticated. Danh sách toàn bộ đơn và cả hai chiều chuyển trạng thái yêu cầu `ROLE_ADMIN` |
+| `/payments/**` | Authenticated. Xác nhận COD yêu cầu `ROLE_ADMIN` |
+| `GET /vnpay/create-payment` | Authenticated, chủ sở hữu payment |
+| `GET /vnpay/return`, `GET /vnpay/ipn` | Public, kiểm tra chữ ký VNPay |
 | Ghi/xóa category/product/variant | `ROLE_ADMIN` |
 | `GET /users`, `PUT /users/{userId}` | `ROLE_ADMIN` |
 
@@ -336,6 +317,7 @@ http://localhost:8080/api/v1
 | `POST` | `/users` | Public | `UserRequest` | `UserResponse` | Đăng ký tài khoản |
 | `GET` | `/users/me` | Authenticated | - | `UserResponse` | Lấy hồ sơ người dùng hiện tại |
 | `PUT` | `/users` | Authenticated | `UserUpdateRequest` | `UserResponse` | Cập nhật hồ sơ người dùng hiện tại |
+| `PUT` | `/users/me/password` | Authenticated | `currentPassword`, `newPassword` | `204 No Content` | Đổi mật khẩu hiện tại |
 | `GET` | `/users` | `ROLE_ADMIN` | - | `UserResponse[]` | Lấy danh sách người dùng |
 | `PUT` | `/users/{userId}?isLocked=true` | `ROLE_ADMIN` | Query `isLocked` | `UserResponse` | Khóa/mở khóa tài khoản |
 
@@ -347,11 +329,11 @@ http://localhost:8080/api/v1
   "lastName": "Van A",
   "username": "nguyenvana",
   "password": "Password123!",
-  "email": "nguyenvana@example.com",
-  "phoneNumber": "0901234567",
-  "dateOfBirth": "1999-01-20"
+  "email": "nguyenvana@example.com"
 }
 ```
+
+Form đăng ký chỉ gửi các trường trong ví dụ. `POST /users` vẫn nhận `phoneNumber` và `dateOfBirth` tùy chọn. Hồ sơ cho phép sửa tên và số điện thoại. [Trường hồ sơ và tương thích API cũ](../docs/PROFILE_SECURITY.md#personal-information)
 
 `UserResponse.data`
 
@@ -410,13 +392,13 @@ MEN, WOMEN, BOY, GIRL
 | Field | Kiểu | Bắt buộc | Ghi chú |
 |:--|:--|:--|:--|
 | `name` | string | Có | 3-100 ký tự |
-| `price` | number | Có | Tối thiểu `0.1` |
+| `price` | number | Có | Số nguyên VND từ `1` đến `999999999999999` |
 | `staticImg` | file | Có khi tạo | Ảnh tĩnh |
 | `dynamicImg` | file | Có khi tạo | Ảnh động/hover |
 | `categoryId` | number | Có | ID danh mục |
 | `variants` | array | Không | Danh sách biến thể kèm ảnh |
 
-Ví dụ tạo sản phẩm bằng PowerShell:
+Ví dụ tạo sản phẩm bằng PowerShell, với hai ảnh trong thư mục hiện tại:
 
 ```powershell
 curl.exe -X POST "http://localhost:8080/api/v1/products" `
@@ -424,8 +406,8 @@ curl.exe -X POST "http://localhost:8080/api/v1/products" `
   -F "name=Bitis Hunter Demo" `
   -F "price=850000" `
   -F "categoryId=1" `
-  -F "staticImg=@C:\tmp\static.jpg" `
-  -F "dynamicImg=@C:\tmp\dynamic.jpg"
+  -F "staticImg=@static.jpg" `
+  -F "dynamicImg=@dynamic.jpg"
 ```
 
 `ProductResponse.data`
@@ -458,7 +440,8 @@ curl.exe -X POST "http://localhost:8080/api/v1/products" `
 |:--|:--|:--|:--|
 | `color` | string | Có | Tối đa 50 ký tự |
 | `size` | string | Có | Tối đa 100 ký tự |
-| `quantity` | number | Có | Tối thiểu 1 |
+| `quantity` | number | Có | Số nguyên từ `0` |
+| `expectedQuantity` | number | Có khi cập nhật | Số lượng đã đọc trước khi sửa để kiểm tra thay đổi tồn kho đồng thời |
 | `image` | file | Có khi tạo | Ảnh biến thể |
 
 ```powershell
@@ -467,7 +450,7 @@ curl.exe -X POST "http://localhost:8080/api/v1/variants/1" `
   -F "color=Black" `
   -F "size=42" `
   -F "quantity=10" `
-  -F "image=@C:\tmp\variant.jpg"
+  -F "image=@variant.jpg"
 ```
 
 ### 8.6. Cart
@@ -546,7 +529,8 @@ curl.exe -X POST "http://localhost:8080/api/v1/variants/1" `
 | Method | Endpoint | Quyền | Request | Response | Mô tả |
 |:--|:--|:--|:--|:--|:--|
 | `POST` | `/payments` | Authenticated | `PaymentRequest` | `PaymentResponse` | Tạo payment detail |
-| `PUT` | `/payments/{paymentId}` | Authenticated | `PaymentRequest` | `PaymentResponse` | Cập nhật trạng thái |
+| `PUT` | `/payments/{paymentId}` | Authenticated, chủ sở hữu payment | `PaymentRequest` | `PaymentResponse` | Đặt `status=CANCELED` cho payment `PENDING` hoặc `CANCELED` chưa gắn với đơn hàng |
+| `PUT` | `/payments/{paymentId}/confirm-cod` | `ROLE_ADMIN` | - | `PaymentResponse` | Chuyển COD `PENDING` sang `COMPLETED` khi đơn ở trạng thái `Delivered` |
 
 `PaymentRequest`
 
@@ -558,13 +542,9 @@ curl.exe -X POST "http://localhost:8080/api/v1/variants/1" `
 }
 ```
 
-Trạng thái hợp lệ:
+`PaymentRequest.status` nhận `PENDING`, `COMPLETED`, `FAILED` hoặc `CANCELED`. Tạo payment luôn lưu `PENDING`. `amount` là số nguyên VND dương và `provider` là `COD` hoặc `VNPAY`.
 
-```text
-PENDING, COMPLETED, FAILED, CANCELED
-```
-
-Lưu ý: Khi tạo payment, service hiện set trạng thái về `PENDING` bất kể `status` trong request.
+Trạng thái lưu trữ và trả về gồm `PENDING`, `COMPLETED`, `FAILED`, `CANCELED` và `REFUND_REQUIRED`. VNPay ghi `REFUND_REQUIRED` khi báo thành công sau khi payment đã hủy hoặc thất bại để xử lý đối soát.
 
 ### 8.9. Orders
 
@@ -572,16 +552,18 @@ Lưu ý: Khi tạo payment, service hiện set trạng thái về `PENDING` bấ
 |:--|:--|:--|:--|:--|:--|
 | `POST` | `/orders` | Authenticated | `OrderRequest` | `OrderDetailResponse` | Tạo đơn hàng |
 | `GET` | `/orders` | Authenticated | - | `OrderDetailResponse[]` | Lấy đơn của user hiện tại |
-| `GET` | `/orders/{orderId}` | Authenticated | - | `OrderDetailResponse` | Lấy chi tiết/trạng thái đơn |
-| `PUT` | `/orders/{paymentId}` | Authenticated | - | `PaymentResponse` | Hủy đơn theo payment ID |
+| `GET` | `/orders/admin` | `ROLE_ADMIN` | - | `OrderDetailResponse[]` | Lấy danh sách toàn bộ đơn |
+| `GET` | `/orders/{orderId}` | Chủ đơn hoặc `ROLE_ADMIN` | - | `OrderDetailResponse` | Lấy chi tiết/trạng thái đơn |
+| `PUT` | `/orders/{paymentId}` | Chủ đơn hoặc `ROLE_ADMIN` | - | `PaymentResponse` | Hủy đơn theo payment ID |
 | `PUT` | `/orders/{orderId}/status` | `ROLE_ADMIN` | - | `OrderDetailResponse` | Chuyển sang trạng thái kế tiếp |
-| `PUT` | `/orders/{orderId}/status/prev` | Authenticated | - | `OrderDetailResponse` | Chuyển về trạng thái trước |
+| `PUT` | `/orders/{orderId}/status/prev` | `ROLE_ADMIN` | - | `OrderDetailResponse` | Chuyển về trạng thái trước |
 
 `OrderRequest`
 
 ```json
 {
   "paymentId": 1,
+  "addressId": 1,
   "orderItems": [
     {
       "productId": 1,
@@ -598,20 +580,26 @@ Luồng trạng thái đơn hàng:
 Processing -> Shipped -> Delivered
 ```
 
-Khi tạo đơn, hệ thống trừ tồn kho của từng `ProductVariant`. Khi hủy đơn có payment `PENDING`, hệ thống cộng lại tồn kho và chuyển payment sang `CANCELED`.
+Khi tạo đơn, hệ thống tính lại số tiền từ giá lưu trên server và trừ tồn kho của từng `ProductVariant`. Hủy đơn yêu cầu đơn `Processing` và payment `PENDING`. Hệ thống hoàn tồn kho, ghi đơn `Canceled` và payment `CANCELED`.
 
 ### 8.10. VNPay
 
 | Method | Endpoint | Quyền | Query params | Response | Mô tả |
 |:--|:--|:--|:--|:--|:--|
-| `GET` | `/vnpay/create-payment` | Public | `amount`, `bankCode?` | `VNPayResponseDTO` | Tạo URL thanh toán VNPay |
-| `GET` | `/vnpay/return` | Public | VNPay callback params | `Object` | Nhận kết quả return |
+| `GET` | `/vnpay/create-payment` | Authenticated, chủ sở hữu payment | `paymentId`, `amount`, `bankCode` (tùy chọn) | `VNPayResponseDTO` | Tạo URL cho payment `VNPAY` đang `PENDING`, đã gắn với đơn và còn hạn |
+| `GET` | `/vnpay/return` | Public | Tham số `vnp_*` có chữ ký VNPay | `GlobalResponse` với `data.paymentStatus` | Nhận kết quả qua frontend |
+| `GET` | `/vnpay/ipn` | Public | Tham số `vnp_*` có chữ ký VNPay | JSON `RspCode`, `Message` | Nhận thông báo trực tiếp từ VNPay |
 
 Ví dụ:
 
-```text
-GET /api/v1/vnpay/create-payment?amount=1700000&bankCode=NCB
+```http
+GET /api/v1/vnpay/create-payment?paymentId=1&amount=1700000&bankCode=NCB
+Authorization: Bearer <accessToken>
 ```
+
+`amount` phải khớp số tiền VND của đơn trên server. `vnp_TxnRef` là `paymentId`. URL hết hạn sau 15 phút tính từ lúc tạo payment.
+
+`VNP_RETURN_URL` trỏ tới `/payment/vnpay-return` trên frontend. Trang này chuyển query sang `GET /api/v1/vnpay/return`. Cấu hình IPN của merchant trỏ tới `GET /api/v1/vnpay/ipn` trên backend. Cả hai endpoint kiểm tra `vnp_TmnCode`, `vnp_SecureHash`, `vnp_TxnRef`, `vnp_Amount`, `vnp_ResponseCode` và `vnp_TransactionStatus` trước khi cập nhật kết quả.
 
 `VNPayResponseDTO.data`
 
@@ -641,13 +629,11 @@ GET /api/v1/vnpay/create-payment?amount=1700000&bankCode=NCB
 
 ## 10. Ghi chú tích hợp cho Frontend
 
-- API trả về wrapper `GlobalResponse`, frontend nên đọc dữ liệu ở `response.data.data`.
+- Với response `GlobalResponse`, frontend đọc dữ liệu ở `response.data.data`.
 - Với API upload sản phẩm/biến thể, dùng `FormData` và `Content-Type: multipart/form-data`.
 - Với API cần đăng nhập, luôn gửi `Authorization: Bearer <token>`.
 - `GET /categories`, `GET /products`, `GET /variants` có thể gọi trước khi đăng nhập.
-- `dateOfBirth` là `Date`; frontend nên gửi định dạng ISO như `YYYY-MM-DD`.
 - Password phải có 8-16 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt theo pattern hiện tại.
-- Số điện thoại phải bắt đầu bằng `0` và có tổng 10-15 chữ số.
 
 ## 11. Checklist vận hành/deploy
 
