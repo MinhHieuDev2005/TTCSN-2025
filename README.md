@@ -11,7 +11,7 @@
   <a href="https://github.com/MinhHieuDev2005/TTCSN-2025/releases/latest"><img src="https://img.shields.io/github/v/release/MinhHieuDev2005/TTCSN-2025" alt="Bản phát hành"></a>
 </p>
 
-[🌐 Website public](https://creatshop.smartdeskapp.me/) · [📦 Bản phát hành v1.2.0](https://github.com/MinhHieuDev2005/TTCSN-2025/releases/tag/v1.2.0) · [🚀 Chạy demo](#cài-đặt-và-chạy-demo) · [🧪 Kiểm thử](#kiểm-thử)
+[🌐 Website public](https://creatshop.smartdeskapp.me/) · [📦 Bản phát hành mới nhất](https://github.com/MinhHieuDev2005/TTCSN-2025/releases/latest) · [🚀 Chạy demo](#cài-đặt-và-chạy-demo) · [🧪 Kiểm thử](#kiểm-thử)
 
 ## 📸 Giao diện
 
@@ -31,9 +31,9 @@
 
 </details>
 
-**📊 Dashboard quản trị** — Theo dõi giá trị đơn đã thanh toán, đơn cần xử lý và tình trạng tồn kho. Ảnh chụp giao diện với số liệu mô phỏng.
+**📊 Dashboard quản trị v2** — Theo dõi giá trị đơn đã thanh toán, đơn cần xử lý và tình trạng tồn kho. Ảnh dùng số liệu mô phỏng.
 
-[![Dashboard quản trị CreaTShop với biểu đồ và số liệu mô phỏng](docs/anh/dashboard-admin.webp)](docs/anh/dashboard-admin.webp)
+[![Dashboard quản trị CreaTShop với biểu đồ và số liệu mô phỏng](docs/anh/dashboard-admin-v2.png)](docs/anh/dashboard-admin-v2.png)
 
 ## 🧩 Kiến trúc
 
@@ -54,23 +54,25 @@ Trong Docker demo, Nginx phục vụ SPA React và proxy `/api/`, `/oauth2/` và
 
 | Khách hàng | Quản trị |
 | --- | --- |
-| Tìm sản phẩm bằng từ khóa hoặc truy vấn tiếng Việt. Xem gợi ý tương tự và gợi ý cá nhân hóa. | Quản lý sản phẩm, danh mục, ảnh và tồn kho từng biến thể. |
+| Tìm sản phẩm bằng tiếng Việt, xem gợi ý và giữ bộ lọc khi quay lại từ trang chi tiết. | Quản lý sản phẩm, danh mục, ảnh và tồn kho từng biến thể. |
 | Chọn màu và size, cập nhật giỏ, quản lý địa chỉ, đặt COD hoặc thanh toán VNPay sandbox. | Theo dõi đơn, trạng thái giao hàng và thanh toán COD. |
-| Xem lịch sử đơn, hủy khi đủ điều kiện và chat với cửa hàng. | Xem dashboard, quản lý tài khoản và trả lời hội thoại hỗ trợ. |
+| Xem lịch sử đơn và hủy khi đủ điều kiện. Đăng ký tài khoản hoặc đăng nhập qua Google/Facebook khi đã cấu hình. Số điện thoại trong hồ sơ là tùy chọn. | Xem dashboard, theo dõi đơn cần xử lý, tồn kho và quản lý tài khoản. |
+| Mở chat nổi và tiếp tục xem sản phẩm. Âm báo tin nhắn bật mặc định và có thể tắt. | Vừa xem dashboard vừa trả lời qua hộp thư nổi. Tìm hội thoại theo họ tên hoặc tên đăng nhập trong hộp thư nổi hay trang Tin nhắn. |
 
 ## Cài đặt và chạy demo
 
 Bản demo dùng Docker Compose, MySQL 8, Redis và bộ dữ liệu tổng hợp đi kèm. Compose chờ Spring Boot trả lời API sản phẩm trước khi khởi động frontend.
 
-1. Cài Docker với Compose v2, Git và Python 3.11. Tải cache mô hình theo [hướng dẫn AI](docs/AI_DISCOVERY.md).
-2. Clone repo và chuyển vào thư mục dự án.
+1. Cài Docker với Compose v2, Git và Python 3.11.
+2. Clone nhánh ổn định `main` và chuyển vào thư mục dự án. Các tag theo phiên bản nằm trong [GitHub Releases](https://github.com/MinhHieuDev2005/TTCSN-2025/releases).
 
 ```powershell
-git clone -b v1.2.0 https://github.com/MinhHieuDev2005/TTCSN-2025.git
+git clone --branch main https://github.com/MinhHieuDev2005/TTCSN-2025.git
 cd TTCSN-2025
 ```
 
-3. Tạo cấu hình riêng và khởi động Docker từ thư mục gốc trên Windows.
+3. Từ thư mục vừa clone, tải cache mô hình theo [hướng dẫn AI](docs/AI_DISCOVERY.md#local-model-service).
+4. Tạo cấu hình riêng và khởi động Docker từ thư mục gốc trên Windows.
 
 ```powershell
 py -3.11 CreaTShop-ai/prepare_demo.py backups/synthetic-demo.env

@@ -41,4 +41,4 @@ Chữ phải dễ đọc, hiển thị đầy đủ dấu tiếng Việt trong t
 
 - `CreaTShop-Client/src/App.jsx` xác định các màn hình Customer và Admin. `CreaTShop-Client/src/pages/Dashboard.jsx` là nơi đối chiếu tên và cách hiển thị các chỉ số hiện có.
 - `CreaTShop-Client/src/assets/creat-logo.png` và `creat-logo-dark.png` là tài sản nhận diện hiện có.
-- `docs/anh/` lưu ảnh minh họa các luồng mua sắm và bảng điều khiển. Ảnh `dashboard-admin.webp` dùng số liệu mô phỏng theo README của dự án. Khi thiết kế lại, đối chiếu giá trị và trạng thái với dữ liệu ứng dụng.
+- `docs/anh/` lưu ảnh minh họa các luồng mua sắm. Ảnh [Dashboard v2](docs/anh/dashboard-admin-v2.png) dùng số liệu mô phỏng. Khi thiết kế lại, đối chiếu giá trị và trạng thái với dữ liệu ứng dụng.
