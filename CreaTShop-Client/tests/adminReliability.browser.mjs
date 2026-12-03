@@ -6,6 +6,12 @@ const browser = await chromium.launch({channel: 'chrome', headless: true});
 try {
     for (const language of ['vi', 'en']) {
         const page = await browser.newPage({viewport: {width: 390, height: 844}});
+        const menu = page.locator('button[aria-controls="admin-navigation-panel"]');
+        const switchLanguage = async value => {
+            await menu.click();
+            await page.locator('#admin-navigation-panel').getByRole('button', {name: value.toUpperCase(), exact: true}).click();
+            if (await menu.getAttribute('aria-expanded') === 'true') await menu.click();
+        };
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.addInitScript(value => {
@@ -77,7 +83,7 @@ try {
             }
             fail = true;
             const otherLanguage = language === 'vi' ? 'en' : 'vi';
-            await page.getByRole('button', {name: otherLanguage.toUpperCase(), exact: true}).click();
+            await switchLanguage(otherLanguage);
             t = key => translations[otherLanguage][key];
             await page.getByRole('alert').filter({hasText: t(errorKey)}).waitFor();
             assert.equal(await page.getByRole('button', {name: screen === 'products' ? product.name : `${t('orders.viewDetail')} #1`, exact: true}).count(), 0,
@@ -94,11 +100,11 @@ try {
                 else await route.fallback();
             };
             await page.route(pattern, holdFirst);
-            await page.getByRole('button', {name: language.toUpperCase(), exact: true}).click();
+            await switchLanguage(language);
             await ready;
             const obsoleteRequest = heldRoute.request();
             const canceled = page.waitForEvent('requestfailed', {predicate: request => request === obsoleteRequest});
-            await page.getByRole('button', {name: otherLanguage.toUpperCase(), exact: true}).click();
+            await switchLanguage(otherLanguage);
             await canceled;
             assert.ok(obsoleteRequest.failure(), 'A superseded initial load must be aborted');
             await page.getByRole('button', {name: screen === 'products' ? product.name : `${t('orders.viewDetail')} #1`, exact: true}).waitFor();
